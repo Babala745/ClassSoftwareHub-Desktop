@@ -5,7 +5,10 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Media.Imaging;
 using QRCoder;
 using Windows.Graphics.Imaging;
+using Windows.Storage;
 using Windows.Storage.Streams;
+using ZXing;
+using ZXing.Common;
 
 namespace ClassSoftwareHub.Desktop.Services;
 
@@ -84,6 +87,50 @@ public static class QrCodeImage
         await reader.LoadAsync((uint)stream.Size);
         reader.ReadBytes(bytes);
         return bytes;
+    }
+
+    /// <summary>
+    /// 从图片文件里解码二维码 / 条形码（P1-17，2026-11-29）。
+    /// 读成 SoftwareBitmap → BGRA → RGB → ZXing 解码；失败返回 null，不抛。
+    /// </summary>
+    public static async Task<string?> DecodeAsync(StorageFile file)
+    {
+        try
+        {
+            using var stream = await file.OpenAsync(FileAccessMode.Read);
+            var decoder = await BitmapDecoder.CreateAsync(stream);
+            var bitmap = await decoder.GetSoftwareBitmapAsync(
+                BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+
+            var w = bitmap.PixelWidth;
+            var h = bitmap.PixelHeight;
+            if (w <= 0 || h <= 0) return null;
+
+            var bgra = new byte[w * h * 4];
+            bitmap.CopyToBuffer(bgra.AsBuffer());
+
+            // ZXing 的 RGBLuminanceSource(byte[] rgb, w, h)：每像素 3 字节 R,G,B
+            var rgb = new byte[w * h * 3];
+            for (int i = 0, p = 0, q = 0; i < w * h; i++, p += 4, q += 3)
+            {
+                rgb[q] = bgra[p + 2];     // R
+                rgb[q + 1] = bgra[p + 1]; // G
+                rgb[q + 2] = bgra[p];     // B
+            }
+
+            var source = new RGBLuminanceSource(rgb, w, h);
+            var reader = new BarcodeReaderGeneric
+            {
+                AutoRotate = true,
+                Options = new DecodingOptions { TryHarder = true, TryInverted = true },
+            };
+            var result = reader.Decode(source);
+            return result?.Text;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static void FillBlock(byte[] pixels, int width, int left, int top, int size, byte value)

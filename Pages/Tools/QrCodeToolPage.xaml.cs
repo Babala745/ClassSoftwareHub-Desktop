@@ -23,6 +23,54 @@ public sealed partial class QrCodeToolPage : Page
     private DispatcherQueueTimer? _countdown;
     private byte[]? _png;
     private string _payload = "";
+    private string? _decodedText;   // 扫码解码结果（P1-17）
+
+    /// <summary>从图片里解码二维码（P1-17，2026-11-29）。</summary>
+    private async void DecodePick_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker
+            {
+                ViewMode = PickerViewMode.Thumbnail,
+                SuggestedStartLocation = PickerLocationId.PicturesLibrary,
+            };
+            picker.FileTypeFilter.Add(".png");
+            picker.FileTypeFilter.Add(".jpg");
+            picker.FileTypeFilter.Add(".jpeg");
+            picker.FileTypeFilter.Add(".bmp");
+            Core.WindowHandle.BindPicker(picker, this);
+
+            var file = await picker.PickSingleFileAsync();
+            if (file is null) return;
+
+            DecodeResultText.Text = "正在识别…";
+            DecodeCopyButton.IsEnabled = false;
+            _decodedText = await QrCodeImage.DecodeAsync(file);
+            if (_decodedText is not null)
+            {
+                DecodeResultText.Text = _decodedText;
+                DecodeCopyButton.IsEnabled = true;
+            }
+            else
+            {
+                DecodeResultText.Text = "这张图片里没有识别到二维码，或图片无法读取。";
+            }
+        }
+        catch (Exception ex)
+        {
+            DecodeResultText.Text = "识别失败：" + ex.Message;
+        }
+    }
+
+    private void DecodeCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (_decodedText is null) return;
+        if (Core.ClipboardHelper.CopyText(_decodedText))
+            DecodeResultText.Text = "已复制解码结果：" + _decodedText;
+        else
+            DecodeResultText.Text = "写入剪贴板失败：\n" + _decodedText;
+    }
 
     /// <summary>右键菜单「生成二维码」带过来的文件，页面导航后自动填入。</summary>
     public static string? PendingFile { get; set; }

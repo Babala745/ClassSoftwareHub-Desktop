@@ -46,6 +46,20 @@ public sealed partial class PickNumberToolPage : Page
     private int _savedMode;              // 从存档读出来的模式，铺完控件才生效
     private string _groupText = "";      // 最近一次分组结果的纯文本（给「复制结果」用）
 
+    // ── 被点频率统计（P0-21，2026-11-29）──
+    private readonly Dictionary<string, int> _pickCounts = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>累计被点次数。key 在名单模式是姓名、号码模式是号码字符串。</summary>
+    private void AccumulatePickCounts(IEnumerable<object> picked)
+    {
+        foreach (var item in picked)
+        {
+            var key = item.ToString() ?? "";
+            if (key.Length == 0) continue;
+            _pickCounts[key] = _pickCounts.TryGetValue(key, out var n) ? n + 1 : 1;
+        }
+    }
+
     public PickNumberToolPage()
     {
         InitializeComponent();
@@ -298,6 +312,7 @@ public sealed partial class PickNumberToolPage : Page
         UsedRow.Visibility = _used.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         UsedText.Text = _used.Count > 0 ? $"已抽取 {_used.Count} 个：{Head(_used.Select(n => n.ToString()))}" : "";
         RefreshGroupRangeHint();
+        RefreshFreq();
     }
 
     private void RefreshRosterHints()
@@ -313,6 +328,42 @@ public sealed partial class PickNumberToolPage : Page
         UsedRow.Visibility = used > 0 ? Visibility.Visible : Visibility.Collapsed;
         UsedText.Text = used > 0 ? $"已抽取 {used} 人：{Head(_usedNames)}" : "";
         RefreshGroupRangeHint();
+        RefreshFreq();
+    }
+
+    /// <summary>
+    /// 被点频率面板（P0-21）：按次数降序，画一个简单的文本比例条。
+    /// 只列前 12 项，多了省略 —— 名单可能几百人，全列没意义。
+    /// </summary>
+    private void RefreshFreq()
+    {
+        if (_pickCounts.Count == 0)
+        {
+            FreqRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+        FreqRow.Visibility = Visibility.Visible;
+
+        var top = _pickCounts.OrderByDescending(kv => kv.Value).Take(12).ToList();
+        var max = top.Count > 0 ? top[0].Value : 1;
+        const int barMax = 12;
+        var sb = new System.Text.StringBuilder();
+        foreach (var kv in top)
+        {
+            var barLen = Math.Max(1, kv.Value * barMax / Math.Max(1, max));
+            sb.Append(kv.Key).Append("  ").Append(new string('█', barLen))
+              .Append(' ').Append(kv.Value).AppendLine();
+        }
+        if (_pickCounts.Count > top.Count)
+            sb.Append("…… 另有 ").Append(_pickCounts.Count - top.Count).Append(" 项");
+        FreqText.Text = sb.ToString().TrimEnd();
+    }
+
+    private void ClearFreq_Click(object sender, RoutedEventArgs e)
+    {
+        _pickCounts.Clear();
+        SaveConfig();
+        RefreshFreq();
     }
 
     /// <summary>
@@ -444,12 +495,20 @@ public sealed partial class PickNumberToolPage : Page
             if (roster) ShowNames(_pendingNames, rolling: false);
             else ShowResult(_pending, rolling: false);
 
+            // P0-21：每次抽中都累计被点次数（与"不重复"无关，重置记录也不清）
+            AccumulatePickCounts(roster ? _pendingNames.Select(n => (object)n)
+                                        : _pending.Select(n => (object)n));
+
             if (NoRepeat)
             {
                 if (roster) _usedNames.AddRange(_pendingNames);
                 else _used.AddRange(_pending);
                 SaveConfig();
                 RefreshHints();
+            }
+            else
+            {
+                SaveConfig();   // 计数也要落盘
             }
             return;
         }
@@ -828,6 +887,9 @@ public sealed partial class PickNumberToolPage : Page
         _usedNames.AddRange(cfg.UsedNames ?? new List<string>());
         _rosterSource = cfg.RosterSource ?? "";
         _savedMode = cfg.Mode;
+        _pickCounts.Clear();
+        foreach (var kv in cfg.PickCounts ?? new Dictionary<string, int>())
+            _pickCounts[kv.Key] = kv.Value;
     }
 
     private void SaveConfig()
@@ -844,6 +906,7 @@ public sealed partial class PickNumberToolPage : Page
             Roster = _roster,
             UsedNames = _usedNames,
             RosterSource = _rosterSource,
+            PickCounts = _pickCounts,
         }.Save();
     }
 

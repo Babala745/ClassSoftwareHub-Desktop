@@ -35,6 +35,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- ═══ 标题 ═══ -->
@@ -213,6 +214,22 @@
                             <HyperlinkButton x:Name="FairLink" Grid.Column="1" Content="公平性自检" Padding="0"
                                              VerticalAlignment="Center" Click="FairCheck_Click"
                                              ToolTipService.ToolTip="在本机实抽 2 万次，检验号码分布是否均匀" />
+                        </Grid>
+
+                        <!-- ── 被点频率（P0-21，2026-11-29）：累计每人被抽次数，纯文本条形 ── -->
+                        <Grid x:Name="FreqRow" Grid.Row="5" ColumnSpacing="12" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="被点频率（累计）" FontSize="12" FontWeight="SemiBold" Opacity="0.75" />
+                                <TextBlock x:Name="FreqText" FontSize="11.5" Opacity="0.7"
+                                           TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            </StackPanel>
+                            <HyperlinkButton Grid.Column="1" Content="清空统计" Padding="0"
+                                             VerticalAlignment="Center" Click="ClearFreq_Click"
+                                             ToolTipService.ToolTip="只清累计被点次数，不影响抽号记录" />
                         </Grid>
                     </Grid>
                 </ScrollViewer>
