@@ -86,6 +86,13 @@ public static class ToolCatalog
         },
         new ToolDef
         {
+            Id = "interval-timer", Name = "间隔计时器",
+            Group = ToolGroup.Classroom,
+            Desc = "工作段与休息段循环，段间自动切换并响铃，适合番茄钟与分组练习。",
+            Glyph = "\uE916", Page = typeof(IntervalTimerToolPage)
+        },
+        new ToolDef
+        {
             Id = "clock", Name = "全屏时钟",
             Desc = "将屏幕变为大型时钟：可设置背景图与蒙版，全屏显示查看时间。",
             Glyph = "\uE740", Page = typeof(ClockToolPage)
