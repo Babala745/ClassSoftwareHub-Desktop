@@ -175,6 +175,20 @@ public sealed partial class AppDataRow : INotifyPropertyChanged
 /// </summary>
 public sealed partial class AppDataPage : Page
 {
+    /// <summary>
+    /// ⛔ AppData 清理临时停用开关（2026-11-29）。
+    ///
+    /// 现场发现重大安全问题：白名单清理 —— 尤其是 <c>Packages\*</c> 商店应用目录、
+    /// 系统 <c>Temp</c> / <c>INetCache</c> —— 在真实机器上可能损坏系统组件、
+    /// 导致 Microsoft Store 应用异常。按公告承诺「下个版本暂时停用」，这里把所有
+    /// 删除入口封死，只保留只读体检与说明。
+    ///
+    /// 恢复时：改回 <c>false</c>，并把 XAML 的 SafetyBar 改回原来的单条「永久删除」提示。
+    /// </summary>
+    // 用 static readonly 而非 const：const 是编译期常量，会让下面 if 之后的清理代码
+    // 被编译器判成「无法访问」而报 CS0162。恢复功能时把这行改回 false 即可。
+    private static readonly bool AppDataCleanupDisabled = true;
+
     /// <summary>下拉里的一项（只在本页用，所以是私有嵌套类 —— 不需要进 XAML）。</summary>
     private sealed class CategoryOption
     {
@@ -702,12 +716,17 @@ public sealed partial class AppDataPage : Page
 
         SelectAllButton.IsEnabled = !_busy;
         ClearSelButton.IsEnabled = !_busy && chosen.Count > 0;
-        CleanSelectedButton.Content = chosen.Count > 0 ? $"清理选中 ({chosen.Count})" : "清理选中";
-        CleanSelectedButton.IsEnabled = !_busy && chosen.Count > 0;
+        CleanSelectedButton.Content = AppDataCleanupDisabled
+            ? "清理已停用"
+            : chosen.Count > 0 ? $"清理选中 ({chosen.Count})" : "清理选中";
+        // ⛔ 停用时按钮永久置灰（CleanAsync 里还有一道拦截兜底，双保险）
+        CleanSelectedButton.IsEnabled = !AppDataCleanupDisabled && !_busy && chosen.Count > 0;
 
-        CleanBarSummary.Text = chosen.Count == 0
-            ? "勾选左侧复选框可一次处理多项。"
-            : $"已选 {chosen.Count} 项" + (size > 0 ? $" · 合计约 {AppLog.Size(size)}" : "");
+        CleanBarSummary.Text = AppDataCleanupDisabled
+            ? "安全原因，清理功能已暂时停用；可勾选查看，但不会删除任何内容。"
+            : chosen.Count == 0
+                ? "勾选左侧复选框可一次处理多项。"
+                : $"已选 {chosen.Count} 项" + (size > 0 ? $" · 合计约 {AppLog.Size(size)}" : "");
     }
 
     // ── 行尾菜单 ────────────────────────────────────────────────────────
@@ -749,7 +768,8 @@ public sealed partial class AppDataPage : Page
         flyout.Items.Add(search);
 
         // 「清理」只有白名单命中的行才有（⛔ 只读项永远不出这一项）
-        if (row.CanClean && row.Entry is not null)
+        // ⛔ 临时停用期间（AppDataCleanupDisabled）连这一项都不给 —— 不摆一个点了没反应的按钮。
+        if (!AppDataCleanupDisabled && row.CanClean && row.Entry is not null)
         {
             flyout.Items.Add(new MenuFlyoutSeparator());
 
@@ -836,6 +856,17 @@ public sealed partial class AppDataPage : Page
     /// </summary>
     private async Task CleanAsync(IReadOnlyList<AppDataRow> rows)
     {
+        // ⛔⛔ 临时停用（2026-11-29 安全公告）：所有删除入口都汇聚到这里，
+        //    在这一处封死，就不怕漏掉行菜单 / 批量条 / 将来的新入口。
+        //    只读动作（体检、打开文件夹、复制路径、搜索）不受影响。
+        if (AppDataCleanupDisabled)
+        {
+            await InfoAsync("清理功能已暂时停用",
+                "此功能发现重大安全问题，可能损坏系统组件与 Microsoft Store 应用，现已暂时停用。\n"
+                + "AppData 管理目前仅保留只读查看，不会删除任何内容。请留意后续版本更新。");
+            return;
+        }
+
         if (_busy) return;
 
         var work = rows.Where(r => r.CanClean && r.Entry is not null).ToList();

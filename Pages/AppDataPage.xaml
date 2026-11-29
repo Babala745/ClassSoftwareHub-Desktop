@@ -130,15 +130,16 @@
                 </Button>
             </Grid>
 
-            <!-- ── 常驻风险提示 ──
-                 ⛔ 与「应用卸载」页同一条规约：**永久删除类功能一律常驻红色提示、不给关**
-                    （Nick 2026-10-15 定：「页面警告，常驻红色警告」）。
-                 ⚠️ Severity 用 Error 而不是 Warning：这一层是**不入回收站**的直接删除，
-                    比"改动系统"更重，配色上也要区分得开。 -->
-            <InfoBar x:Name="RiskBar" Grid.Row="1"
+            <!-- ── 安全警告 / 暂时停用（2026-11-29）──
+                 ⛔ 现场发现重大安全问题：白名单清理（尤其 Packages\* 商店应用目录、
+                   系统 Temp / INetCache）在真实机器上可能损坏系统组件与 Microsoft Store 应用。
+                 按公告承诺，本功能暂时停用；清理入口全部封死，只保留只读体检与说明。
+                 恢复时把 AppDataPage.xaml.cs 里的 AppDataCleanupDisabled 改回 false，
+                 并把这两条横幅改回原来那一条「永久删除」提示。 -->
+            <InfoBar x:Name="SafetyBar" Grid.Row="1"
                      Severity="Error" IsOpen="True" IsClosable="False"
-                     Title="此操作将永久删除文件"
-                     Message="清理不会进入回收站，删除后无法恢复。仅清空缓存目录的内容，目录本身保留。" />
+                     Title="⚠ 安全警告：AppData 管理已暂时停用"
+                     Message="此功能发现重大安全问题，可能损坏系统组件、导致 Microsoft Store 应用异常。清理功能已停用，仅保留只读查看。请勿使用旧版本执行清理，并留意后续版本更新。" />
 
             <!-- ── 内容区 ── -->
             <Grid Grid.Row="2">
