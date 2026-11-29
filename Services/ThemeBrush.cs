@@ -36,6 +36,10 @@ public static class ThemeBrush
         ["SubtleFillColorTertiary"] = (0x06000000, 0x0AFFFFFF),
         ["ControlStrokeColorDefault"] = (0x0F000000, 0x12FFFFFF),
         ["CardStrokeColorDefault"] = (0x0F000000, 0x19000000),
+        // Markdown 分隔线 / 多处 1px 边线走 ThemeBrush.Get 兜底链；不在表里会落到
+        // Application.Current.Resources（按系统主题取），深色系统 + 浅色应用时取错色。
+        // 与 ControlStrokeColorDefault 同级（普通分隔线，非卡片分隔）。
+        ["DividerStrokeColorDefault"] = (0x0F000000, 0x12FFFFFF),
         ["CardBackgroundFillColorDefault"] = (0xB3FFFFFF, 0x0DFFFFFF),
         ["LayerFillColorDefault"] = (0x80FFFFFF, 0x4C3A3A3A),
         ["SystemFillColorSuccess"] = (0xFF0F7B0F, 0xFF6CCB5F),

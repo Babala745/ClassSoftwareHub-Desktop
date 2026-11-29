@@ -94,12 +94,6 @@ public sealed class AppSettings
     
     
     
-    public string BadgeSinceVersion { get; set; } = "";
-
-    
-    public string BadgeSinceUtc { get; set; } = "";
-
-    
     public bool PaletteOnTop { get; set; } = true;
 
     
@@ -484,7 +478,6 @@ public sealed class AppSettings
 
     
     public string AppCardView { get; set; } = "tile";
-    public bool WebTransparent { get; set; } = true;
     public int WindowWidth { get; set; } = 1280;
     public int WindowHeight { get; set; } = 820;
 
@@ -496,17 +489,7 @@ public sealed class AppSettings
 
     
     public bool WindowMaximized { get; set; }
-    public double WebZoom { get; set; } = 1.0;
     public string LastUrl { get; set; } = "";
-
-    
-    public string TitleBarTint { get; set; } = "";
-
-    
-    
-    
-    
-    public bool NativeCaptionRegions { get; set; } = false;
 
     
     
@@ -613,10 +596,6 @@ public sealed class AppSettings
     
     
     public int OobeState { get; set; } = OobeStates.Unknown;
-
-    public string OobeDraftJson { get; set; } = "";
-
-    public int OobePendingStep { get; set; }
 
     
     

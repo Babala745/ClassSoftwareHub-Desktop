@@ -151,6 +151,10 @@ public static class ApiCommands
             if (string.IsNullOrWhiteSpace(id)) return Fail("缺少 id");
             var m = FindSidebarModule(id);
             if (m is null) return Fail($"找不到模块：{id}");
+            // security / ppttouch 是侧边栏弹出菜单专用动作，API 无头调用弹不出菜单。
+            // 明确拒绝，别让它假成功（与 action 命令保持一致）。
+            if (TeachingActions.IsSidebarFlyoutOnly(id))
+                return Fail($"模块「{id}」只能在侧边栏点击菜单触发，API 不支持");
             InvokeSidebarModule(m);
             return Ok($"已触发模块 {id}");
         }));
@@ -158,6 +162,10 @@ public static class ApiCommands
         {
             var id = Arg(a, "id");
             if (string.IsNullOrWhiteSpace(id)) return Fail("缺少 id");
+            // 这两个是侧边栏弹出菜单专用动作，API 无头调用弹不出菜单。
+            // 明确拒绝，别让它落到 TeachingActions.Begin 的 default 里假成功。
+            if (TeachingActions.IsSidebarFlyoutOnly(id))
+                return Fail($"动作「{id}」只能在侧边栏点击菜单触发，API 不支持");
             var hint = TeachingActions.Run(id);
             string? hintText = hint is { Length: > 0 } ? hint : null;
             return Ok(new { id, hint = hintText });

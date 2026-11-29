@@ -736,6 +736,14 @@ public sealed partial class AnnouncePage : Page
             ShowResult(false, "请先输入要展示的内容。");
             return;
         }
+        // 兜底：正常情况下 XAML MaxLength + 字数提示会挡住，但程序化赋值或
+        // 极端粘贴仍可能超长。这里明确拒绝，别让服务端 bad_request 变成
+        // 一句含糊的「失败 N 台」，用户看不出是超长导致的。
+        if (text.Length > MaxContentLength)
+        {
+            ShowResult(false, $"正文最多 {MaxContentLength} 字，当前 {text.Length} 字，请删减后再发。");
+            return;
+        }
 
         var manualCode = (TargetCodeBox.Text ?? "").Trim();
         if (manualCode.Length > 0 && !AnnounceService.IsValidPairCode(manualCode))

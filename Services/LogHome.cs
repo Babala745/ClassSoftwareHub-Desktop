@@ -203,8 +203,7 @@ public static class LogHome
                               + "／跳过版本=" + or(s.SkipUpdateVersion),
                 "保留策略  : 日志=" + KeepDays(s.LogKeepDays) + "／缓存=" + s.CacheKeepCount
                               + "／安装包=" + s.InstallerKeepCount,
-                "窗口      : " + s.WindowWidth + "x" + s.WindowHeight + "／卡片=" + or(s.AppCardView)
-                              + "／网页缩放=" + s.WebZoom.ToString("0.##", CultureInfo.InvariantCulture),
+                "窗口      : " + s.WindowWidth + "x" + s.WindowHeight + "／卡片=" + or(s.AppCardView),
             };
         }
         catch
