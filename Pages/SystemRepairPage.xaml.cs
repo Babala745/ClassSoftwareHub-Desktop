@@ -440,7 +440,7 @@ public sealed partial class SystemRepairPage : Page
         _dialogOpen = true;
         try
         {
-            return await dialog.ShowAsync();
+            return await Core.DialogRunner.ShowAsync(dialog);
         }
         catch (Exception ex)
         {

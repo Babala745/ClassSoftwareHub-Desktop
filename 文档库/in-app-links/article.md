@@ -53,6 +53,9 @@
 | `timer` | 课堂计时器 |
 | `clock` | 全屏时钟 |
 | `encoding` | 编码与哈希工具 |
+| `dotnet-env` | .NET 环境 |
+| `qrcode` | 二维码生成器 |
+| `markdown` | Markdown 工具 |
 | `autoshutdown` | 自动关机 |
 | `function-plot` | 函数图像 |
 | `equation` | 方程求解 |

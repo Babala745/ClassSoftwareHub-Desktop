@@ -172,15 +172,40 @@ public static class AppLog
     public static string Secs(TimeSpan t) =>
         t.TotalSeconds < 1 ? $"{t.TotalMilliseconds:0}ms" : $"{t.TotalSeconds:0.##}s";
 
-    /// <summary>字节可读化（日志里写"12.3 MB"比写 12897484 好读）。</summary>
-    public static string Size(long bytes) => bytes switch
+    /// <summary>
+    /// 把字节数格式化成人类可读的大小（B/KB/MB/GB/TB，最多一位小数）。
+    ///
+    /// <para>⚠️ 全项目**唯一**的一份实现（2026-11-29 统一）：文件快搜、GitHub 导入、日志页、
+    /// 残留清理……以前各写各的，格式互不相同 —— 日志页那份在 GB 级会输出 "1024.0 MB"
+    /// 这种明显错误的值。别再新增第 N 份，一律调这里。</para>
+    ///
+    /// <para>口径：不足 1024 一律显示成 "N B"（⛔ 别出现 "0 KB"）；负数按 0 处理
+    /// （统计还没跑完时字节数可能是 -1）。</para>
+    /// </summary>
+    public static string Size(long bytes)
     {
-        < 0 => "未知",
-        < 1024 => $"{bytes} B",
-        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
-        < 1024L * 1024 * 1024 => $"{bytes / 1048576.0:0.#} MB",
-        _ => $"{bytes / 1073741824.0:0.##} GB",
-    };
+        if (bytes < 0) bytes = 0;
+        if (bytes < 1024) return $"{bytes} B";
+
+        // 加上 TB：装满一块移动硬盘的系统盘/备份盘就是 TB 级，
+        // 以前到 GB 就封顶，于是又出现 "1024 GB" / "2048 GB" 这种没人爱看的写法。
+        string[] units = { "KB", "MB", "GB", "TB" };
+        double value = bytes / 1024.0;
+        var unit = 0;
+
+        // 每降一级都先四舍五入到一位小数再判断，免得出现 "1024 KB"（其实已经过 MB 了）。
+        while (unit < units.Length - 1)
+        {
+            var rounded = Math.Round(value, 1);
+            if (rounded < 1024) { value = rounded; break; }
+            value = rounded / 1024.0;
+            unit++;
+        }
+
+        // 100 以上不带小数（"512 MB"），以下带一位（"1.0 KB"）
+        var digits = value >= 100 ? 0 : 1;
+        return value.ToString(digits == 0 ? "0" : "0.0", CultureInfo.InvariantCulture) + " " + units[unit];
+    }
 
     private static string SafeContext()
     {

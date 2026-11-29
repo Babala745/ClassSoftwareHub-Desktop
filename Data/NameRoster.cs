@@ -25,8 +25,20 @@ public static class NameRoster
     /// <summary>一个人最多这么长 —— 超过基本是表格里的说明文字，不是名字。</summary>
     private const int MaxNameLength = 40;
 
-    /// <summary>名单上限。</summary>
+    /// <summary>
+    /// 名单上限（去重后的名字个数）。
+    /// ⚠️ 超过**明确报错**，不再静默截断（2026-11-29 改）：
+    /// 以前超了直接 <c>break</c>，用户导进去 3000 个名字，界面上只有 2000 个，
+    /// 少的那 1000 个去哪了没人知道 —— 抽到后排的孩子的概率凭空变了。
+    /// </summary>
     public const int MaxNames = 2000;
+
+    /// <summary>
+    /// 读文件时的**硬行数上限**：超过就停下来报错。
+    /// ⛔ 这不是名单条数上限，是"文件太大了"的保险丝 ——
+    /// 几十万行的表读进内存会把界面卡死（甚至直接 OOM），所以读到这么多行就停手。
+    /// </summary>
+    private const int HardLineCap = 20000;
 
     private static readonly string[] HeaderWords =
     {
@@ -177,9 +189,16 @@ public static class NameRoster
         try
         {
             // 中文 txt 在老机器上常是 GBK，让 .NET 自己嗅探 BOM；嗅不出来按 UTF-8 读
-            var text = File.ReadAllText(path, Encoding.UTF8);
-            foreach (var line in text.Split('\n'))
+            // ⛔ 不用 File.ReadAllText：几十万行的名单会一次性读进内存。
+            //    按行流式读，读够 HardLineCap 行就停 —— 超大文件不该把界面拖死。
+            using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var lines = 0;
+            while (reader.ReadLine() is { } line)
             {
+                if (++lines > HardLineCap)
+                    throw new InvalidDataException(
+                        $"名单文件太大（超过 {HardLineCap} 行），请确认选对了文件，或先分成几份再导入。");
+
                 // 不按空格切：英文名 "John Smith" 会被切碎
                 foreach (var piece in line.Split(new[] { ',', '，', ';', '；', '\t', '、', '|' },
                                                  StringSplitOptions.RemoveEmptyEntries))
@@ -188,6 +207,10 @@ public static class NameRoster
                     if (name.Length > 0) result.Add(name);
                 }
             }
+        }
+        catch (InvalidDataException)
+        {
+            throw;   // 行数超限是要给用户看的，别被下面那个 catch 吃掉
         }
         catch
         {
@@ -219,6 +242,11 @@ public static class NameRoster
                 var doc = XDocument.Load(stream);
                 foreach (var c in doc.Descendants(ns + "c"))
                 {
+                    // 保险丝：超大表格读进内存会把界面拖死
+                    if (cells.Count >= HardLineCap)
+                        throw new InvalidDataException(
+                            $"名单表格太大（超过 {HardLineCap} 个单元格），请确认选对了文件，或先分成几份再导入。");
+
                     var text = CellText(c, ns, shared);
                     if (text.Length == 0) continue;
                     cells.Add((ColumnIndex((string?)c.Attribute("r")), text));
@@ -245,6 +273,10 @@ public static class NameRoster
                 .First();
 
             result.AddRange(column.Select(c => c.Text));
+        }
+        catch (InvalidDataException)
+        {
+            throw;   // 表格太大是要给用户看的，别被下面那个 catch 吃掉
         }
         catch
         {
@@ -319,7 +351,7 @@ public static class NameRoster
         return Math.Max(0, index - 1);
     }
 
-    /// <summary>去空、去重（保序）、砍掉明显不是名字的长文本、跳过表头、卡上限。</summary>
+    /// <summary>去空、去重（保序）、砍掉明显不是名字的长文本、跳过表头；超上限则明确报错。</summary>
     private static List<string> Clean(List<string> raw)
     {
         var result = new List<string>();
@@ -340,7 +372,12 @@ public static class NameRoster
             if (!seen.Add(name)) continue;
 
             result.Add(name);
-            if (result.Count >= MaxNames) break;
+
+            // 超过上限**明确报错**，不静默截断（2026-11-29 改）。
+            // 少导进来的名字会悄悄改变抽签概率 —— 用户必须知道。
+            if (result.Count > MaxNames)
+                throw new InvalidDataException(
+                    $"名单人数超过上限（最多 {MaxNames} 人，当前至少 {result.Count} 人）。请分批导入。");
         }
 
         return result;

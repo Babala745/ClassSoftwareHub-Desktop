@@ -256,17 +256,8 @@ public sealed partial class AnnouncePage : Page
 
     private void CopyCode_Click(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            var package = new DataPackage();
-            package.SetText(PairCodeText.Text);
-            Clipboard.SetContent(package);
-        }
-        catch (Exception ex)
-        {
-            // 剪贴板被别的程序占住是常态，失败不打扰用户（码就在屏幕上）
-            AppLog.Warn("announce", "复制配对码失败：" + ex.Message);
-        }
+        // 剪贴板被别的程序占住是常态，失败不打扰用户（码就在屏幕上）；helper 内部已记日志。
+        Core.ClipboardHelper.CopyText(PairCodeText.Text);
     }
 
     /// <summary>状态行只说人话：能不能收到。⛔ 不露退避秒数等实现细节。</summary>
@@ -716,11 +707,23 @@ public sealed partial class AnnouncePage : Page
 
     // ════════════════════════ 发送 ════════════════════════
 
+    /// <summary>正文长度上限（服务端与 XAML 的 MaxLength 都是这个数，别各写各的）。</summary>
+    private const int MaxContentLength = 100;
+
     private void Content_Changed(object sender, TextChangedEventArgs e)
     {
         var len = ContentBox.Text?.Length ?? 0;
-        CountText.Text = $"{len} / 100";
-        SendButton.IsEnabled = len > 0 && len <= 100 && !_sending;
+        var over = len > MaxContentLength;
+
+        // 正常只显示"N / 100"；超了（理论上被 MaxLength 挡住，这里是兜底）就红字报超出多少。
+        CountText.Text = over
+            ? $"超出 {len - MaxContentLength} 字"
+            : $"{len} / {MaxContentLength}";
+        CountText.Foreground = over
+            ? Services.ThemeBrush.Get(this, "SystemFillColorCriticalBrush")
+            : Services.ThemeBrush.Get(this, "TextFillColorSecondaryBrush");
+
+        SendButton.IsEnabled = !over && len > 0 && !_sending;
     }
 
     private async void Send_Click(object sender, RoutedEventArgs e)
@@ -782,48 +785,69 @@ public sealed partial class AnnouncePage : Page
 
         foreach (var code in targets)
         {
-            // 发现得到的优先直连；发现不到的（已保存但不在同一网段）走服务器
-            var peer = AnnounceLanService.Peers.FirstOrDefault(p => p.PairCode == code);
-            if (peer is not null && await AnnounceLanService.TrySendAsync(peer, msg))
+            try
             {
-                lanOk++;
-                continue;
+                // 发现得到的优先直连；发现不到的（已保存但不在同一网段）走服务器
+                var peer = AnnounceLanService.Peers.FirstOrDefault(p => p.PairCode == code);
+                if (peer is not null && await AnnounceLanService.TrySendAsync(peer, msg))
+                {
+                    lanOk++;
+                    continue;
+                }
+
+                var r = await AnnounceService.SendAsync(text, from, duration, new[] { code });
+                if (r.Ok) serverOk++;
+                else if (string.Equals(r.Error, "revoked", StringComparison.OrdinalIgnoreCase)) revoked.Add(code);
+                else failed++;
+            }
+            catch (Exception ex)
+            {
+                // ⛔ 单台失败不能拖垮整批：一台的网络抖一下，不该让其余几台也发不出去。
+                Core.AppLog.Exception("announce", ex, "发送喊话失败 · " + code);
+                failed++;
+            }
+        }
+
+        try
+        {
+            // 服务端说「对方已删除你的登记」：把本地那条也删掉，免得一直留着发不出去
+            if (revoked.Count > 0)
+            {
+                App.Settings.Current.AnnounceSavedPeers.RemoveAll(p => revoked.Contains(p.Code));
+                App.Settings.Save();
+                RenderSaved();
             }
 
-            var r = await AnnounceService.SendAsync(text, from, duration, new[] { code });
-            if (r.Ok) serverOk++;
-            else if (string.Equals(r.Error, "revoked", StringComparison.OrdinalIgnoreCase)) revoked.Add(code);
-            else failed++;
+            // 手填的码发成功了就顺手存起来，下次直接勾选（已存在的不会重复加）
+            if (manualCode.Length > 0 && lanOk + serverOk > 0) SavePeer(manualCode, notify: false);
+
+            var parts = new List<string>();
+            if (lanOk > 0) parts.Add($"局域网直达 {lanOk} 台");
+            if (serverOk > 0) parts.Add($"服务器中转 {serverOk} 台");
+            if (failed > 0) parts.Add($"失败 {failed} 台");
+            if (revoked.Count > 0) parts.Add($"{revoked.Count} 台已删除本机的登记（已从「已保存的电脑」移除）");
+
+            if (failed == 0)
+            {
+                ContentBox.Text = "";   // 内容清空、署名保留（连续喊话常见）
+                ShowResult(true, "已发送：" + string.Join("，", parts) + "。");
+            }
+            else
+            {
+                ShowResult(lanOk + serverOk > 0, "已发送：" + string.Join("，", parts) + "。");
+            }
         }
-
-        // 服务端说「对方已删除你的登记」：把本地那条也删掉，免得一直留着发不出去
-        if (revoked.Count > 0)
+        catch (Exception ex)
         {
-            App.Settings.Current.AnnounceSavedPeers.RemoveAll(p => revoked.Contains(p.Code));
-            App.Settings.Save();
-            RenderSaved();
+            Core.AppLog.Exception("announce", ex, "发送喊话收尾失败");
+            ShowResult(false, "发送过程中出错：" + ex.Message);
         }
-
-        _sending = false;
-        SendButton.IsEnabled = (ContentBox.Text?.Length ?? 0) > 0;
-
-        // 手填的码发成功了就顺手存起来，下次直接勾选（已存在的不会重复加）
-        if (manualCode.Length > 0 && lanOk + serverOk > 0) SavePeer(manualCode, notify: false);
-
-        var parts = new List<string>();
-        if (lanOk > 0) parts.Add($"局域网直达 {lanOk} 台");
-        if (serverOk > 0) parts.Add($"服务器中转 {serverOk} 台");
-        if (failed > 0) parts.Add($"失败 {failed} 台");
-        if (revoked.Count > 0) parts.Add($"{revoked.Count} 台已删除本机的登记（已从「已保存的电脑」移除）");
-
-        if (failed == 0)
+        finally
         {
-            ContentBox.Text = "";   // 内容清空、署名保留（连续喊话常见）
-            ShowResult(true, "已发送：" + string.Join("，", parts) + "。");
-        }
-        else
-        {
-            ShowResult(lanOk + serverOk > 0, "已发送：" + string.Join("，", parts) + "。");
+            // ⛔ 必须放 finally：收尾出错时如果把 _sending 留在 true，
+            //    「发送」按钮就永久变灰 —— 用户只能重启程序才能再喊一次。
+            _sending = false;
+            SendButton.IsEnabled = (ContentBox.Text?.Length ?? 0) > 0;
         }
     }
 

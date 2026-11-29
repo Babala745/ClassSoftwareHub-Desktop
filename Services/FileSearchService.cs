@@ -327,24 +327,13 @@ public sealed class FileSearchService
         try
         {
             var info = new FileInfo(path);
-            return FormatSize(info.Length) + " · " + info.LastWriteTime.ToString("yyyy-MM-dd");
+            return AppLog.Size(info.Length) + " · " + info.LastWriteTime.ToString("yyyy-MM-dd");
         }
         catch { return ""; }
     }
 
-    public static string FormatSize(long bytes)
-    {
-        if (bytes < 1024) return bytes + " B";
-        double v = bytes;
-        string[] units = { "KB", "MB", "GB", "TB" };
-        var unit = 0;
-        while (v >= 1024 && unit < units.Length - 1)
-        {
-            v /= 1024;
-            unit++;
-        }
-        return v.ToString(v >= 100 ? "0" : v >= 10 ? "0.0" : "0.00") + " " + units[unit];
-    }
+    /// <summary>体积可读化。格式统一走 <see cref="AppLog.Size"/>（全项目唯一一份实现）。</summary>
+    public static string FormatSize(long bytes) => AppLog.Size(bytes);
 
     // ── 建索引 ──────────────────────────────────────────────────────────
 

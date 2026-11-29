@@ -312,7 +312,7 @@ public sealed partial class StartupPage : Page
         _dialogOpen = true;
         try
         {
-            await dialog.ShowAsync();
+            await Core.DialogRunner.ShowAsync(dialog);
         }
         catch (Exception ex)
         {

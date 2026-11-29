@@ -366,9 +366,11 @@
 - **投稿走 Issue 表单**（`.github/workflows/doc-submission.yml` → 草稿 PR → 人工核对合并）。
   `scripts/validate-docs.mjs` 按客户端读取口径校验目录名、`meta.json`、正文扩展名、图片与 `csh://article/` 链接，
   ⛔ 别去掉这道校验，它是「仓库里看着正常、客户端读不出来」的唯一拦截点。
-- **应用内跳转的标识清单在 `文档库/in-app-links/article.md`**：22 个页面 tag、18 个工具 id、9 组设置分组、
+- **应用内跳转的标识清单在 `文档库/in-app-links/article.md`**：21 个页面 tag、21 个工具 id、9 组设置分组、
   全部文章 id，逐条对过源码。**加页面、加工具后要回来同步这一篇**，否则文章与实际脱节。
-  清单来源：`ShellPage.NavigateTagCore` 的 `case`、`Data/ToolDef.cs` 的 `Id`、`SettingsPage.ActivateSection`。
+  清单来源：`ShellPage.PageRoutes` / `ToolGroupRoutes` 两张表、`Data/ToolDef.cs` 的 `Id`、`SettingsPage.ActivateSection`。
+  ✅ 2026-11-29 起 `scripts/validate-docs.mjs` 会**自动对账**：正文里的 `csh://page/`、`csh://tool/`
+  链接与清单里的条目都会跟源码比一遍，漏同步会直接报出来（不用再靠人肉数）。
 
 ### 6.2 软件清单的数据契约：加字段要改四处
 
@@ -630,9 +632,14 @@ Start-Process explorer.exe -ArgumentList '"E:\ClassSoftwareHub-Build\bin\ClassSo
 2. 侧边栏自绘拖拽引擎约 1,330 行（`ToolSidebarWindow.xaml.cs` 整窗 3,142 行）—— 收益最大、风险也最大（手感会变），**放最后**。
 3. 深浅色判断散落 31 处 / 14 个文件 —— `ThemeHost.ThemeFor(external)` 已可收敛，老代码没回头改。
 4. `SettingsStore` 1,149 行 / 98 个设置字段 —— 合并成一次幂等基线可省约 60 行。
-5. 打开工具的路有 4 条 —— 约定是「按 Id 反查工具表、别写 case」，case 仍留着。
+5. ~~打开工具的路有 4 条~~ —— **2026-11-29 已收敛**：`ShellPage.NavigateTagCore` 的三十多个 `case`
+   换成了 `PageRoutes` / `ToolGroupRoutes` 两张表，工具一律按 Id 反查 `ToolCatalog`（`ShellPage.xaml.cs:484/634/728`）。
 6. 首页 8 张卡片逐张手写 —— 改 `ItemsRepeater` + 数据表可省约 200 行。
-7. 文档库 `in-app-links` 的标识清单是手抄的 —— 加页面 / 工具要人工同步，可考虑由 `ToolCatalog` 与 `NavigateTagCore` 生成。
+7. ~~文档库 `in-app-links` 的标识清单是手抄的~~ —— **2026-11-29 起自动对账**：
+   `scripts/validate-docs.mjs` 会从 `PageRoutes` / `ToolGroupRoutes` / `ToolDef.cs` 里抠出真实标识，
+   跟正文里的 `csh://page/`、`csh://tool/` 链接、以及清单表格逐条对账，漏同步直接报错
+   （首次跑就揪出 3 个漏登记的工具：`dotnet-env` / `qrcode` / `markdown`，已补）。
+   ⛔ 若改了路由表的**写法**（比如换掉 `[...] = (...)` 这种写法），`knownAppIds()` 的正则要跟着改。
 8. 旧提交页 `Pages/SubmitPage`（1,139 行）自 2026-11-12 起冻结，只作 `csh://page/submit` 的落地页。
    删之前先确认没有外部文档与用户书签引到那个地址；⚠️ 它与新向导各有一份 payload 组装逻辑，改字段时容易只改一边。
 

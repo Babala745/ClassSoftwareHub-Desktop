@@ -187,7 +187,7 @@ public sealed partial class FeedbackPage : Page
             DefaultButton = ContentDialogButton.Close,     // 回车落「取消」，别一键把草稿送走
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await Core.DialogRunner.ShowAsync(dialog);
         if (result != ContentDialogResult.Primary)
         {
             DraftBar.IsOpen = true;      // 反悔：把条放回去

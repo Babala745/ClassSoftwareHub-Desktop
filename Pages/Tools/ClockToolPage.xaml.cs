@@ -526,7 +526,7 @@ public sealed partial class ClockToolPage : Page
             DefaultButton = ContentDialogButton.Primary,
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(dialog) != ContentDialogResult.Primary) return;
 
         var name = input.Text.Trim();
         if (name.Length == 0) name = $"预设 {_presets.Count + 1}";

@@ -147,20 +147,8 @@ public static class GithubImport
         return cut + "…";
     }
 
-    public static string FormatSize(long bytes)
-    {
-        if (bytes <= 0) return "";
-        string[] units = { "B", "KB", "MB", "GB" };
-        double value = bytes;
-        var unit = 0;
-        while (value >= 1024 && unit < units.Length - 1)
-        {
-            value /= 1024;
-            unit++;
-        }
-        var digits = unit == 0 || value >= 100 ? 0 : 1;
-        return value.ToString(digits == 0 ? "0" : "0.0", System.Globalization.CultureInfo.InvariantCulture) + " " + units[unit];
-    }
+    /// <summary>体积可读化。格式统一走 <see cref="Core.AppLog.Size"/>（全项目唯一一份实现）。</summary>
+    public static string FormatSize(long bytes) => Core.AppLog.Size(bytes);
 
     private static string DetectOs(string fileName)
     {

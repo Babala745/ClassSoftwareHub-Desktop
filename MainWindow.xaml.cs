@@ -519,6 +519,16 @@ public sealed partial class MainWindow : Window
         catch { }
     }
 
+    /// <summary>
+    /// 全局兜底的"失败提示"：某个操作炸了（多半是 async void 事件处理器里抛的），
+    /// 让用户至少知道"刚才那下没成"，而不是按钮按下去毫无反应。
+    /// </summary>
+    public void ShowFailureNotice(string detail)
+    {
+        try { ShowBalloon("操作失败", detail, null); }
+        catch { }
+    }
+
     
 
     private bool _updateToastWired;
@@ -1830,7 +1840,7 @@ public sealed partial class MainWindow : Window
                 Content = $"当前：dv{ShellConfig.DisplayVersion}\n通道：{Services.Updating.UpdateChannels.ToDisplay(channel)}",
                 CloseButtonText = "确定",
             };
-            await dialog.ShowAsync();
+            await Core.DialogRunner.ShowAsync(dialog);
         }
         catch (Exception ex)
         {
@@ -2248,7 +2258,7 @@ public sealed partial class MainWindow : Window
         if (task.IsRunning)
         {
             _downloadDialog = dialog;
-            try { await dialog.ShowAsync(); }
+            try { await Core.DialogRunner.ShowAsync(dialog); }
             catch { }
             finally
             {
@@ -2359,7 +2369,7 @@ public sealed partial class MainWindow : Window
             DefaultButton = ContentDialogButton.Primary,
         };
 
-        var choice = await done.ShowAsync();
+        var choice = await Core.DialogRunner.ShowAsync(done);
 
         
         var autoDelete = autoDeleteBox.IsChecked == true;
@@ -2427,7 +2437,7 @@ public sealed partial class MainWindow : Window
             DefaultButton = ContentDialogButton.Primary,
         };
 
-        switch (await dialog.ShowAsync())
+        switch (await Core.DialogRunner.ShowAsync(dialog))
         {
             case ContentDialogResult.Primary:
                 OpenExternal(ShellConfig.WebView2DownloadUrl);

@@ -180,9 +180,6 @@ public partial class App : Application
         if (sender is not MenuFlyoutItem mi || mi.Tag is not string tag) return;
         if (_textMenuTarget is not { } tb) return;
 
-        
-        
-        
         switch (tag)
         {
             case "cut":
@@ -526,36 +523,18 @@ public partial class App : Application
         return best;
     }
 
+    /// <summary>复制到剪贴板。失败不抛（剪贴板被别的进程占着是常事），失败只记日志。</summary>
     private static void CopyToClipboard(string text)
     {
-        try
-        {
-            var dp = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
-            dp.SetText(text);
-            Clipboard.SetContent(dp);
-        }
-        catch
-        {
-            
-        }
+        Core.ClipboardHelper.CopyText(text);
     }
 
     private static async Task PasteFromClipboardAsync(TextBox tb)
     {
-        try
-        {
-            var view = Clipboard.GetContent();
-            if (view is null || !view.Contains(StandardDataFormats.Text)) return;
+        var text = await Core.ClipboardHelper.GetTextAsync();
+        if (text is null) return;
 
-            var text = await view.GetTextAsync();
-            if (string.IsNullOrEmpty(text)) return;
-
-            
-            tb.SelectedText = text;
-        }
-        catch
-        {
-        }
+        tb.SelectedText = text;
     }
 
     public App()
@@ -1500,7 +1479,18 @@ public partial class App : Application
         
         
         
-        
+        // Release：把失败摆到用户眼前。
+        // ⚠️ 为什么需要这一步：async void 的事件处理器里抛的异常，全都会走到这里。
+        //    Release 下 e.Handled = true 意味着**程序不崩，但界面毫无反应** ——
+        //    用户只看到"点了没动静"，不知道是失败了还是没点上。给一句提示就体面多了。
+        //    （Debug 下不提示：开发时要让异常照常抛出来，别被这里悄悄吃掉。）
+        try
+        {
+            if (!layoutCycle && MainWindow is { } win)
+                win.ShowFailureNotice($"刚才的操作没能完成：{e.Exception.Message}");
+        }
+        catch { }
+
 #if DEBUG
         e.Handled = layoutCycle;
 #else

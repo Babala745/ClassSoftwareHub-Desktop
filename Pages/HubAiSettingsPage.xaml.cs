@@ -98,7 +98,7 @@ public sealed partial class HubAiSettingsPage : Page
             XamlRoot = XamlRoot,
         };
 
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await Core.DialogRunner.ShowAsync(dialog) == ContentDialogResult.Primary)
             App.MainWindow?.RestartApp();
     }
 
@@ -500,7 +500,7 @@ public sealed partial class HubAiSettingsPage : Page
             keyBox.Focus(FocusState.Programmatic);
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(dialog) != ContentDialogResult.Primary) return;
 
         if (providerCombo.SelectedItem is not ComboBoxItem { Tag: string saveProviderId }) return;
 

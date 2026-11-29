@@ -9,8 +9,10 @@ public sealed class NullToCollapsed : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, string language)
         => value is null ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>不支持反向转换，原样返回 <paramref name="value"/>。</summary>
     public object ConvertBack(object value, Type targetType, object? parameter, string language)
-        => throw new NotImplementedException();
+        => value;
 }
 
 /// <summary>值非 null → Collapsed，否则 Visible（用于「SVG 链接要藏起 FontIcon」）。</summary>
@@ -18,6 +20,8 @@ public sealed class NotNullToCollapsed : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, string language)
         => value is null ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>不支持反向转换，原样返回 <paramref name="value"/>。</summary>
     public object ConvertBack(object value, Type targetType, object? parameter, string language)
-        => throw new NotImplementedException();
+        => value;
 }

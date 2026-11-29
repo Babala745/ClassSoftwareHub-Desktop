@@ -211,7 +211,7 @@ public sealed partial class AutoShutdownPage : Page
                 CloseButtonText = "取消",
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await Core.DialogRunner.ShowAsync(confirm) != ContentDialogResult.Primary) return;
         }
 
         // ⚠️ 必须**深拷**：直接把同一批对象塞过去，之后改其中一天会连带改到另一天
@@ -400,7 +400,7 @@ public sealed partial class AutoShutdownPage : Page
             DefaultButton = ContentDialogButton.Primary,
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await Core.DialogRunner.ShowAsync(dialog);
         if (result == ContentDialogResult.None) return PointDialogOutcome.Cancel;
 
         if (result == ContentDialogResult.Secondary) return PointDialogOutcome.Delete;

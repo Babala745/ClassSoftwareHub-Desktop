@@ -554,17 +554,9 @@ public sealed partial class FileSearchWindow : Window
         var item = Selected;
         if (item is null) return;
 
-        try
-        {
-            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(item.Path);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-            StatusText.Text = "路径已复制";
-        }
-        catch (Exception ex)
-        {
-            AppLog.Exception("file-search", ex, "复制结果路径");
-        }
+        StatusText.Text = Core.ClipboardHelper.CopyText(item.Path)
+            ? "路径已复制"
+            : "复制失败：剪贴板被其它程序占着";
     }
 
     // ── 索引范围 ─────────────────────────────────────────────────────────

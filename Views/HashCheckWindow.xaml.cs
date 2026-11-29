@@ -414,17 +414,13 @@ public sealed partial class HashCheckWindow : Window
         if ((sender as FrameworkElement)?.Tag is not HashLine line) return;
         if (line.Value.Length == 0 || line.Value == "—" || line.Value == "计算中…") return;
 
-        try
+        if (!Core.ClipboardHelper.CopyText(line.Value))
         {
-            var package = new DataPackage();
-            package.SetText(line.Value);
-            Clipboard.SetContent(package);
-            AppLog.Step("hash-check", $"已复制 {line.Name} 值");
+            AppLog.Warn("hash-check", "复制失败");
+            return;
         }
-        catch (Exception ex)
-        {
-            AppLog.Warn("hash-check", "复制失败：" + ex.Message);
-        }
+
+        AppLog.Step("hash-check", $"已复制 {line.Name} 值");
     }
 
     

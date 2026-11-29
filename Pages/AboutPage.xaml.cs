@@ -217,7 +217,7 @@ public sealed partial class AboutPage : Page
 
         try
         {
-            var result = await dialog.ShowAsync();
+            var result = await Core.DialogRunner.ShowAsync(dialog);
             if (result == ContentDialogResult.Primary)
                 Views.AboutAmbientWindow.Show();
         }

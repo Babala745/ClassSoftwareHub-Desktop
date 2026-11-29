@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -40,6 +41,65 @@ public static class AppIconCache
     private static readonly ConcurrentDictionary<string, ImageSource> _memo = new();
     // 同一 URL 同时只下一个（避免列表一页几十个图标重复拉同一张）。
     private static readonly ConcurrentDictionary<string, byte> _inflight = new();
+
+    // ── memo 的 LRU 上限（2026-11-29）─────────────────────────────────────
+    //
+    // 每个 URL 缓存一张 128px 的解码位图（≈64KB），上限 128 项 ≈ 8MB。
+    // 以前是**无上限**的 static 字典 —— 逛够多的软件页就能堆到几百 MB。
+    //
+    // ⚠️ 淘汰只丢我们自己这份引用，**不动那个 ImageSource 对象**
+    //    （界面上已经绑上去的控件各自持有引用，不受影响）。
+    private const int MemoLimit = 128;
+
+    private static readonly object MemoGate = new();
+    private static readonly LinkedList<string> MemoOrder = new();
+    private static readonly Dictionary<string, LinkedListNode<string>> MemoNodes = new(StringComparer.Ordinal);
+    private static int _memoCount;
+
+    /// <summary>记一次插入（插入顺序 = 淘汰顺序），并顺手淘汰超额的。</summary>
+    private static void TrackMemo(string url)
+    {
+        lock (MemoGate)
+        {
+            if (MemoNodes.ContainsKey(url)) return;
+            MemoNodes[url] = MemoOrder.AddLast(url);
+            _memoCount++;
+
+            while (_memoCount > MemoLimit && MemoOrder.First is { } oldest)
+            {
+                MemoOrder.RemoveFirst();
+                MemoNodes.Remove(oldest.Value);
+                _memoCount--;
+                _memo.TryRemove(oldest.Value, out _);
+            }
+        }
+    }
+
+    /// <summary>把一个 URL 从 memo 与顺序表里一起摘掉。</summary>
+    private static void DropMemo(string url)
+    {
+        lock (MemoGate)
+        {
+            _memo.TryRemove(url, out _);
+            if (MemoNodes.Remove(url, out var node))
+            {
+                MemoOrder.Remove(node);
+                _memoCount--;
+            }
+        }
+    }
+
+    /// <summary>整个 memo 连同顺序表一起清空（软件数据更新时用）。</summary>
+    private static void ClearMemo()
+    {
+        lock (MemoGate)
+        {
+            _memo.Clear();
+            MemoOrder.Clear();
+            MemoNodes.Clear();
+            _memoCount = 0;
+        }
+    }
 
     /// <summary>
     /// 缓存「纪元」标记文件。**它的最后修改时间就是本轮缓存的起点**：
@@ -95,6 +155,7 @@ public static class AppIconCache
         stale = IsStale(p);
         source = MakeSource(p);
         _memo[url] = source!;
+        TrackMemo(url);
         return true;
     }
 
@@ -133,7 +194,7 @@ public static class AppIconCache
             Directory.CreateDirectory(Dir);
             File.WriteAllText(EpochFile, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
             _epochUtc = SafeMtimeUtc(EpochFile);
-            _memo.Clear();   // ⛔ 进程内 memo 会绕过上面的文件检查，必须同时清掉
+            ClearMemo();   // ⛔ 进程内 memo 会绕过上面的文件检查，必须同时清掉
             Core.AppLog.Info("cache", "软件数据已更新 → 图标缓存标记为陈旧，下次访问时按需刷新");
         }
         catch (Exception ex)
@@ -168,6 +229,17 @@ public static class AppIconCache
     /// <summary>单条线路的超时上限。取 8 秒：图标是小文件，8 秒干不完基本就是这条线走不通了。</summary>
     private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(8);
 
+    /// <summary>
+    /// ⛔ **共用一个 HttpClient**（2026-11-29）：原来每条镜像线路都 <c>new HttpClient</c> ——
+    /// 一次图标刷新能建起 5~8 个新连接池（每个都带自己的 socket 与 DNS 缓存），旧的还等着 GC 回收。
+    ///
+    /// ⚠️ 超时**不用 HttpClient.Timeout**，改用 <see cref="FetchTimeout"/> + 取消令牌：
+    /// 单例的 Timeout 是全局的，改不了；而这里要的是"**每条线路**各自 8 秒"，
+    /// 用 <see cref="CancellationTokenSource"/> 逐次计时才对。
+    /// ⚠️ 也**不要** Dispose 单例 —— 那会把连接池一起废掉。
+    /// </summary>
+    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
+
     /// <summary>上次走通的公益镜像（进程内记住即可，下次优先试它，不必每次都从头陪一遍超时）。</summary>
     private static MirrorChannel? _lastGoodMirror;
 
@@ -193,7 +265,7 @@ public static class AppIconCache
             await File.WriteAllBytesAsync(target, bytes, ct).ConfigureAwait(false);
             // ⛔ memo 里存的还是按旧文件建的源，得踢掉让下次按新文件重建。
             //    这里不在后台线程 new ImageSource —— 那东西必须在 UI 线程建。
-            _memo.TryRemove(url, out _);
+            DropMemo(url);
         }
         catch (Exception ex)
         {
@@ -270,8 +342,11 @@ public static class AppIconCache
     {
         try
         {
-            using var http = new HttpClient { Timeout = FetchTimeout };
-            return await http.GetByteArrayAsync(url, ct).ConfigureAwait(false);
+            // ⚠️ 单例 HttpClient 的 Timeout 是全局的 —— 这里要的是"每条线路各自 8 秒"，
+            //    所以逐次用取消令牌计时（见 FetchTimeout 的说明）。
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(FetchTimeout);
+            return await Http.GetByteArrayAsync(url, cts.Token).ConfigureAwait(false);
         }
         catch
         {

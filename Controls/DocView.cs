@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Core;
+using ClassSoftwareHub.Desktop.Services;
 using ClassSoftwareHub.Desktop.Services.Docs;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -248,7 +249,7 @@ public sealed class DocView : UserControl
         _host.Children.Add(new Border { Height = 4 });
     }
 
-    private static Border BuildQuote(DocQuoteBlock quote)
+    private Border BuildQuote(DocQuoteBlock quote)
     {
         var panel = new StackPanel();
         foreach (var line in quote.Lines)
@@ -264,7 +265,7 @@ public sealed class DocView : UserControl
         };
     }
 
-    private static Border BuildCode(DocCodeBlock code)
+    private Border BuildCode(DocCodeBlock code)
     {
         var stack = new StackPanel();
 
@@ -382,7 +383,7 @@ public sealed class DocView : UserControl
         });
     }
 
-    private static Border BuildCell(
+    private Border BuildCell(
         IReadOnlyList<DocRun> runs, DocAlign align, bool header)
     {
         var text = new RichTextBlock
@@ -614,6 +615,11 @@ public sealed class DocView : UserControl
         Margin = new Thickness(0, 4, 0, 12),
     };
 
-    private static Brush? Res(string key) =>
-        Application.Current.Resources.TryGetValue(key, out var value) ? value as Brush : null;
+    /// <summary>
+    /// 取主题画刷。
+    /// ⚠️ 走 <see cref="ThemeBrush.Get"/> 而不是 <c>Application.Current.Resources</c>：
+    /// 后者认的是**系统**主题，"应用浅色 + 系统深色"时会出现白字画在浅色背景上。
+    /// 传 <c>this</c>（本控件自己）→ 按**它所在那棵树**的主题取色。
+    /// </summary>
+    private Brush? Res(string key) => ThemeBrush.Get(this, key);
 }

@@ -50,6 +50,16 @@ public static class ScreenCapture
     /// <summary>解码中的图片流要有人"扶着"，不然 GC 可能把流收走、图变空白。</summary>
     private static readonly List<InMemoryRandomAccessStream> KeepAlive = new();
 
+    /// <summary>KeepAlive 里这些流**加起来**占多少字节（增量记账，见 <see cref="Keep"/>）。</summary>
+    private static long _keptBytes;
+
+    /// <summary>
+    /// 每个流记账时的大小，顺序与 <see cref="KeepAlive"/> 一一对应（先进先出）。
+    /// ⚠️ 单独记一份是为了**精确**减账：等到淘汰时再读 <c>Size</c>，万一读失败（流已失效）
+    ///    就会减掉 0，_keptBytes 越攒越多、最后连新图都存不下。
+    /// </summary>
+    private static readonly Queue<long> KeepAliveSizes = new();
+
     /// <summary>
     /// 这些流最多共占多少字节。
     ///
@@ -62,28 +72,38 @@ public static class ScreenCapture
     /// <summary>
     /// 扶住一个刚解码好的流，并把超预算的老流**释放掉**。
     /// 只从列表里移除是不够的：流的位图要等 GC 才回收，而几十 MB 的大对象 GC 并不积极。
-    /// 最保守也留最新的一张（正在显示的那张绝不能被释放）。
+    ///
+    /// ⚠️ 2026-11-29 改了两处：
+    ///   ① **增量记账**：以前每次都遍历整个列表求和（O(N)，流多了就是 O(N²)）。
+    ///      现在加一个就减一个，O(1)。
+    ///   ② **while 条件**：以前是 <c>Count &gt; 1</c> —— 最后一张**永远不会被释放**，
+    ///      所以实际占用可以比预算多出整整一张（双 4K 就是 66MB 白占着）。
+    ///      现在改成 <c>Count &gt; 0</c>：超预算就一路淘汰到不超为止（哪怕把最后一张也放掉）。
+    ///      正在显示的那张已经解码进 BitmapImage 了，放掉流不影响显示。
     /// </summary>
     private static void Keep(InMemoryRandomAccessStream stream)
     {
-        KeepAlive.Add(stream);
+        long size = 0;
+        try { size = (long)stream.Size; } catch { /* 读不到就按 0 算 */ }
 
-        while (KeepAlive.Count > 1 && TotalKeptBytes() > KeepAliveBudgetBytes)
+        lock (KeepAlive)
         {
-            var oldest = KeepAlive[0];
-            KeepAlive.RemoveAt(0);
-            try { oldest.Dispose(); } catch { /* 释放失败也不能影响截屏 */ }
-        }
-    }
+            KeepAlive.Add(stream);
+            KeepAliveSizes.Enqueue(size);
+            _keptBytes += size;
 
-    private static long TotalKeptBytes()
-    {
-        long total = 0;
-        foreach (var s in KeepAlive)
-        {
-            try { total += (long)s.Size; } catch { /* 流已失效就按 0 算 */ }
+            while (KeepAlive.Count > 0 && _keptBytes > KeepAliveBudgetBytes)
+            {
+                var oldest = KeepAlive[0];
+                KeepAlive.RemoveAt(0);
+
+                var oldSize = KeepAliveSizes.Count > 0 ? KeepAliveSizes.Dequeue() : 0;
+                _keptBytes -= oldSize;
+                if (_keptBytes < 0) _keptBytes = 0;
+
+                try { oldest.Dispose(); } catch { /* 释放失败也不能影响截屏 */ }
+            }
         }
-        return total;
     }
 
     /// <summary>整个虚拟桌面（多屏也覆盖）的物理像素范围。</summary>
@@ -243,8 +263,7 @@ public static class ScreenCapture
         ras.Seek(0);
         var dp = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
         dp.SetBitmap(RandomAccessStreamReference.CreateFromStream(ras));
-        Clipboard.SetContent(dp);
-        Clipboard.Flush();
+        Core.ClipboardHelper.Copy(dp);
     }
 
     // ── 找"光标底下那个窗口"（「窗口」方式用） ────────────────

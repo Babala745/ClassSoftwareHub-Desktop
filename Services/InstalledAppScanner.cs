@@ -102,6 +102,10 @@ public static class InstalledAppScanner
     /// </summary>
     private static void ScanPackages(List<ScannedApp> found, HashSet<string> seenNames)
     {
+        // ⛔ GetAppListEntries 要 Windows 10 2004（19041）才有 —— 更低的系统上这个 API 根本不存在，
+        //    直接调会抛 EntryPointNotFoundException。老教室机还停在 Win7/8/10 LTSC 上，碰得到。
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return;
+
         try
         {
             var manager = new PackageManager();

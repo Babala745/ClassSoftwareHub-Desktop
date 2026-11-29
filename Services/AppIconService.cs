@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -28,6 +29,27 @@ public static class AppIconService
     private static readonly ConcurrentDictionary<string, ImageSource?> _cache = new();
     private static readonly ConcurrentDictionary<string, Pixels?> _pixels = new();
 
+    // ── LRU 上限（2026-11-29）────────────────────────────────────────────
+    //
+    // 为什么要上限：_pixels 里存的是**完整 BGRA 数组**（96×96×4 ≈ 36KB/个），
+    // 几百个应用就是十几 MB；反复浏览不同的应用集合还会一路涨上去（官方点名
+    // 「确保应用不会泄漏内存」的那一类）。
+    //
+    // 淘汰按**插入顺序**（不是访问顺序）：图标是"看一眼就要"的东西，
+    // 按访问顺序淘汰会让常用的老图标被新刷的一批挤出去。
+    private const int PixelCacheLimit = 128;   // 128 × 36KB ≈ 4.6MB
+    private const int ImageCacheLimit = 256;   // 已建好的图（ImageSource）
+
+    /// <summary>只护住"顺序表 + 记账"这几样；慢活儿（读文件、提取图标）一律在锁外做。</summary>
+    private static readonly object CacheGate = new();
+
+    private static readonly LinkedList<string> PixelOrder = new();
+    private static readonly Dictionary<string, LinkedListNode<string>> PixelNodes = new(StringComparer.Ordinal);
+    private static readonly LinkedList<string> ImageOrder = new();
+    private static readonly Dictionary<string, LinkedListNode<string>> ImageNodes = new(StringComparer.Ordinal);
+    private static int _pixelCount;
+    private static int _imageCount;
+
     /// <summary>提取出来的原始像素（32bpp BGRA、行序自上而下）。</summary>
     private sealed record Pixels(int W, int H, byte[] Bgra);
 
@@ -47,19 +69,86 @@ public static class AppIconService
         if (string.IsNullOrWhiteSpace(path)) return;
         if (IsImageFile(path)) return;   // png 那条走 BitmapImage 异步解码，本来就不占 UI 线程
         _pixels.GetOrAdd(path, ExtractPixels);
+        TrackPixel(path);
     }
 
     /// <summary>拿某个文件的图标；拿不到（路径空 / 文件没了 / 提取失败）返回 null，调用方自会显示占位。</summary>
     public static ImageSource? Get(string? exePath)
     {
         if (string.IsNullOrWhiteSpace(exePath)) return null;
-        return _cache.GetOrAdd(exePath, path =>
+
+        var src = _cache.GetOrAdd(exePath, path =>
         {
             if (IsImageFile(path)) return FromImageFile(path);
 
             var px = _pixels.GetOrAdd(path, ExtractPixels);
+            TrackPixel(path);
             return px is null ? null : ToBitmap(px);
         });
+
+        TrackImage(exePath);
+        return src;
+    }
+
+    // ── LRU 记账（2026-11-29）─────────────────────────────────────────────
+    //
+    // ⚠️ 淘汰时**两张表一起删同一个 key**（见 RemoveEverywhere）：
+    //    只删一半就会留下"孤儿像素" —— 图没了、36KB 的原始数组还挂着没人用。
+
+    /// <summary>把 path 记进像素表的插入顺序（已在表里就不动 —— 保持"插入顺序"语义）。</summary>
+    private static void TrackPixel(string path)
+    {
+        lock (CacheGate)
+        {
+            if (PixelNodes.ContainsKey(path)) return;
+            PixelNodes[path] = PixelOrder.AddLast(path);
+            _pixelCount++;
+            EvictLocked();
+        }
+    }
+
+    /// <summary>把 path 记进图片表的插入顺序。</summary>
+    private static void TrackImage(string path)
+    {
+        lock (CacheGate)
+        {
+            if (ImageNodes.ContainsKey(path)) return;
+            ImageNodes[path] = ImageOrder.AddLast(path);
+            _imageCount++;
+            EvictLocked();
+        }
+    }
+
+    /// <summary>超上限就淘汰最旧的（必须在 CacheGate 内调）。</summary>
+    private static void EvictLocked()
+    {
+        while (_pixelCount > PixelCacheLimit && PixelOrder.First is { } oldestPixel)
+            RemoveEverywhere(oldestPixel.Value);
+
+        while (_imageCount > ImageCacheLimit && ImageOrder.First is { } oldestImage)
+            RemoveEverywhere(oldestImage.Value);
+    }
+
+    /// <summary>
+    /// 把一个 key 从**两张表和两张顺序表**里一起摘掉。
+    /// ⛔ 别只删一半 —— 那会留下没人用的孤儿像素（36KB/个）。
+    /// </summary>
+    private static void RemoveEverywhere(string path)
+    {
+        _pixels.TryRemove(path, out _);
+        _cache.TryRemove(path, out _);
+
+        if (PixelNodes.Remove(path, out var pixelNode))
+        {
+            PixelOrder.Remove(pixelNode);
+            _pixelCount--;
+        }
+
+        if (ImageNodes.Remove(path, out var imageNode))
+        {
+            ImageOrder.Remove(imageNode);
+            _imageCount--;
+        }
     }
 
     private static bool IsImageFile(string path)

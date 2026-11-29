@@ -163,7 +163,7 @@ public sealed partial class MigrationWindow : Window
                 DefaultButton = ContentDialogButton.Close,
             };
 
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await Core.DialogRunner.ShowAsync(dialog) != ContentDialogResult.Primary) return;
 
             var backup = ConfigMigration.BackupCurrent();
             ConfigMigration.MergeIntoCurrent(imported);

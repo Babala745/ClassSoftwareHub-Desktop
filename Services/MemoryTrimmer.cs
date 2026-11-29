@@ -23,6 +23,10 @@ namespace ClassSoftwareHub.Desktop.Services;
 ///       `blocking:false`、不阻塞 UI；并且由调用方错开约 0.6 秒（等切页动画与首帧过去）再触发。
 ///   也就是说："顿"的根源（UI 线程阻塞回收）没有回来，回来的只是"收得勤"。
 ///
+/// 2026-11-29 再修一处：<see cref="DoTrim"/> 里那句 <c>GC.WaitForPendingFinalizers()</c> 删掉了 ——
+///   它恰恰是**阻塞**的（要等所有终结器跑完），注释写"不阻塞 UI"而它自己就是阻塞源。
+///   同时加了单飞闸门：一次只让一个 DoTrim 在跑，其余直接跳过。
+///
 /// 2026-10-02 改触发条件（Nick：用户一直可见地乱点，占用也能顶到半个 G）：
 ///   原先只在"窗口看不见"（托盘 / 最小化）时收 —— 用户不最小化就永远收不到，等于没有回收。
 ///   现在**三条路都能收**：
@@ -89,6 +93,71 @@ public static class MemoryTrimmer
 
     /// <summary>回收后仍高于水位时，往上抬多少作余量。</summary>
     private const long SoftFloorPaddingBytes = 64L * 1024 * 1024;
+
+    // ── 复用的单次定时器（2026-11-29）────────────────────────────────────
+    //
+    // ⚠️ 以前 ScheduleAfterNavigate / TrimLater 每次都 new 一个 DispatcherQueueTimer
+    //    且从不 Dispose —— 用户连续切页就是在 DispatcherQueue 里堆几十个一次性 timer
+    //    （DispatcherQueue 不会替我们回收它们）。现在全进程只有一个，靠
+    //    Stop() + Start() 重置间隔（IsRepeating=false，只走一次）。
+    private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _trimTimer;
+    private static Microsoft.UI.Dispatching.DispatcherQueue? _trimTimerQueue;
+    private static Action? _trimPending;
+    private static readonly object _trimGate = new();
+
+    /// <summary>
+    /// 排一个"稍后做"的活儿（复用上面那个 timer）。
+    ///
+    /// ⚠️ 两种排期共用一个 timer ⇒ **后到的那次会顶掉先到的那次**。
+    ///    这里可以接受：两件事最终都是"回收一下"，而回收本身还受 <see cref="Run"/> 的
+    ///    冷却与水位判断约束，谁先谁后结果一样（最多是早收/晚收几秒）。
+    /// </summary>
+    private static void ScheduleTrim(int delayMs, Action action)
+    {
+        try
+        {
+            var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            if (queue is null) { action(); return; }
+
+            lock (_trimGate)
+            {
+                // 换了队列（理论上不会）就重建一个 —— timer 是**绑在队列上**的。
+                // ⚠️ DispatcherQueueTimer 没有 Dispose（旧代码那些 timer 也就永远回收不掉），
+                //    所以替换时只能 Stop() —— 不停的话它还会在旧队列上跳一次，把新的待办提前触发。
+                if (_trimTimer is null || !ReferenceEquals(_trimTimerQueue, queue))
+                {
+                    _trimTimer?.Stop();
+                    _trimTimer = queue.CreateTimer();
+                    _trimTimer.IsRepeating = false;
+                    _trimTimer.Tick += OnTrimTimerTick;
+                    _trimTimerQueue = queue;
+                }
+
+                _trimPending = action;
+
+                _trimTimer.Stop();
+                _trimTimer.Interval = TimeSpan.FromMilliseconds(delayMs);
+                _trimTimer.Start();
+            }
+        }
+        catch
+        {
+            action();
+        }
+    }
+
+    private static void OnTrimTimerTick(Microsoft.UI.Dispatching.DispatcherQueueTimer? sender, object args)
+    {
+        Action? pending;
+        lock (_trimGate)
+        {
+            sender?.Stop();
+            pending = _trimPending;
+            _trimPending = null;
+        }
+
+        try { pending?.Invoke(); } catch { }
+    }
 
     private static DateTimeOffset _last = DateTimeOffset.MinValue;
     private static readonly object Gate = new();
@@ -236,25 +305,7 @@ public static class MemoryTrimmer
     /// </summary>
     public static void ScheduleAfterNavigate()
     {
-        try
-        {
-            var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            if (queue is null) { OnNavigated(); return; }
-
-            var timer = queue.CreateTimer();
-            timer.Interval = TimeSpan.FromMilliseconds(NavDelayMs);
-            timer.IsRepeating = false;
-            timer.Tick += (s, _) =>
-            {
-                if (s is Microsoft.UI.Dispatching.DispatcherQueueTimer t) t.Stop();
-                OnNavigated();
-            };
-            timer.Start();
-        }
-        catch
-        {
-            OnNavigated();
-        }
+        ScheduleTrim(NavDelayMs, OnNavigated);
     }
 
     /// <summary>切页回收本体（节流走 <see cref="Run"/> 那个共享的"上次回收时间"，不会跟别的路重复收）。</summary>
@@ -279,15 +330,24 @@ public static class MemoryTrimmer
         return true;
     }
 
+    /// <summary>同一时刻只允许一个回收在跑（1 = 正在跑）。</summary>
+    private static int _trimming;
+
     private static void DoTrim(string reason, bool quiet = false)
     {
+        // ⚠️ 单飞闸门：快速点导航时后台会排出一串 DoTrim，全都在 GC 的 safepoint 上排队。
+        //    一次只让一个跑，其余直接跳过（省得 N 个 GC.Collect 叠着来）。
+        if (Interlocked.CompareExchange(ref _trimming, 1, 0) != 0) return;
+
         try
         {
             var wsBefore = CurrentWorkingSet();
             var before = GC.GetTotalMemory(false);
 
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false, compacting: false);
-            GC.WaitForPendingFinalizers();
+            // ⚠️ 这里**不要**再调 GC.WaitForPendingFinalizers() —— 它恰恰是阻塞的
+            //    （要等所有终结器跑完），而这段代码的卖点就是"不阻塞 UI"。
+            //    代价：before/after 的差值不再那么准（终结器可能还没跑），
+            //    但那个差值本来也只是给界面看的参考值。
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false, compacting: false);
 
             var after = GC.GetTotalMemory(false);
@@ -312,6 +372,10 @@ public static class MemoryTrimmer
             // 2026-10-12：原先这里是 Debug.WriteLine + 调试级 Log 各记一遍 —— 发布版里前者没人监听，
             // 后者被日志页的「调试」筛选一关就看不见。回收失败是要能查的事，固定按警告记。
             Core.AppLog.Warn("memory", "内存回收失败：" + ex.Message);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _trimming, 0);   // 放行闸门（异常路径也要放）
         }
     }
 
@@ -369,34 +433,25 @@ public static class MemoryTrimmer
     /// </summary>
     public static void TrimLater(int delayMs = 3000, bool force = false)
     {
-        try
-        {
-            var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            if (queue is null) { Trim(force); return; }
-
-            var timer = queue.CreateTimer();
-            timer.Interval = TimeSpan.FromMilliseconds(delayMs);
-            timer.IsRepeating = false;
-            timer.Tick += (s, _) =>
-            {
-                if (s is Microsoft.UI.Dispatching.DispatcherQueueTimer t) t.Stop();
-                Trim(force);
-            };
-            timer.Start();
-        }
-        catch
-        {
-            Trim(force);
-        }
+        ScheduleTrim(delayMs, () => Trim(force));
     }
+
+    /// <summary>
+    /// 进程句柄复用：以前每次都 <c>Process.GetCurrentProcess()</c>（新建对象 + 开一次句柄）。
+    /// 现在整个进程共用一个。
+    ///
+    /// ⚠️ 但 <see cref="Process.WorkingSet64"/> 读的是**快照** —— 不 Refresh 就一直是第一次那个值，
+    ///    工作集涨了也看不出来（会误判成"一直很闲"，永远不收）。所以每次读之前必须 Refresh()。
+    /// </summary>
+    private static readonly Process Self = Process.GetCurrentProcess();
 
     /// <summary>进程当前工作集（64 位）。读不到返回 0 —— 调用方按"低于水位"处理即可。</summary>
     private static long CurrentWorkingSet()
     {
         try
         {
-            using var self = Process.GetCurrentProcess();
-            return self.WorkingSet64;
+            Self.Refresh();          // ⚠️ 必须 Refresh，否则工作集是第一次的旧值
+            return Self.WorkingSet64;
         }
         catch { return 0; }
     }

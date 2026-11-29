@@ -366,7 +366,7 @@ public sealed partial class AboutAmbientWindow : Window
                 CloseButtonText = "确定",
             };
 
-            await dialog.ShowAsync();
+            await Core.DialogRunner.ShowAsync(dialog);
         }
         catch (Exception ex)
         {

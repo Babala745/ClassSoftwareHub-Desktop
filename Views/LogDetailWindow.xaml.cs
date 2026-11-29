@@ -612,18 +612,9 @@ public sealed partial class LogDetailWindow : Window
 
     private void Copy(string text, string done)
     {
-        try
-        {
-            var dp = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
-            dp.SetText(text);
-            Clipboard.SetContent(dp);
-            Clipboard.Flush();   // 不加这句，应用一退出剪贴板里就空了
-            StatusText.Text = done;
-        }
-        catch (Exception ex)
-        {
-            StatusText.Text = "复制失败：" + ex.Message;
-        }
+        StatusText.Text = Core.ClipboardHelper.CopyText(text)
+            ? done
+            : "复制失败：剪贴板被其它程序占着";
     }
 
     private void LogList_KeyDown(object sender, KeyRoutedEventArgs e)

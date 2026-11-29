@@ -22,8 +22,14 @@ namespace ClassSoftwareHub.Desktop.Views;
 /// </summary>
 internal static class ClockBackdrop
 {
-    /// <summary>当前是不是深色主题（时钟的 Tone=跟随主题 时要靠它定底色）。</summary>
-    private static bool IsDark => Application.Current.RequestedTheme == ApplicationTheme.Dark;
+    /// <summary>
+    /// 当前是不是深色主题（时钟的 Tone=跟随主题 时要靠它定底色）。
+    ///
+    /// ⚠️ 走 <see cref="Services.ThemeBrush.IsDark"/>，**不直接读** <c>Application.Current.RequestedTheme</c>：
+    /// 那是**系统**主题，跟应用自己在设置里选的主题（浅色/深色/跟随系统）可以完全不一样 ——
+    /// 用户把应用设成浅色、系统是深色时，全屏时钟的底色会算成深色，浅色底上顶白字。
+    /// </summary>
+    private static bool IsDark(FrameworkElement? owner) => Services.ThemeBrush.IsDark(owner);
 
     /// <param name="bar">进度条；没有就传 null（全屏秒表没有进度条）。</param>
     /// <param name="ink">要吃字色的文本（大字、状态行、秒表那截小数……）。</param>
@@ -36,7 +42,7 @@ internal static class ClockBackdrop
             var hasPhoto = !string.IsNullOrWhiteSpace(s.BackgroundImagePath)
                            && File.Exists(s.BackgroundImagePath);
 
-            root.Background = ClockRender.BaseBrush(s, IsDark);
+            root.Background = ClockRender.BaseBrush(s, IsDark(root));
 
             if (hasPhoto)
             {
@@ -52,7 +58,7 @@ internal static class ClockBackdrop
 
             veil.Background = ClockRender.VeilBrush(s);
 
-            var face = ClockRender.FaceColor(s, IsDark, hasPhoto);
+            var face = ClockRender.FaceColor(s, IsDark(root), hasPhoto);
             var brush = new SolidColorBrush(face);
             foreach (var t in ink) t.Foreground = brush;
 

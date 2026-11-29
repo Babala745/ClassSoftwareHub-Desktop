@@ -8,6 +8,8 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 
+using ClassSoftwareHub.Desktop.Services;
+
 namespace ClassSoftwareHub.Desktop.Core;
 
 /// <summary>
@@ -656,6 +658,11 @@ public static class MarkdownView
         return builder.ToString();
     }
 
-    private static Brush? Res(string key) =>
-        Application.Current.Resources.TryGetValue(key, out var value) ? value as Brush : null;
+    /// <summary>
+    /// 取主题画刷。
+    /// ⚠️ 走 <see cref="ThemeBrush.Get"/> 而不是 <c>Application.Current.Resources</c>：
+    /// 后者认的是**系统**主题，独立窗口（Markdown 舞台窗）会出现"浅色底 + 深色主题的白字"。
+    /// 本类是静态工具类、拿不到具体元素，按 <see cref="ThemeBrush"/> 的兜底链（主窗口 → 设置）取。
+    /// </summary>
+    private static Brush? Res(string key) => ThemeBrush.Get(null, key);
 }

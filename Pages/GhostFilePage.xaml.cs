@@ -43,13 +43,8 @@ public sealed class GhostRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    private static string FormatSize(long bytes) => bytes switch
-    {
-        < 0 => "",
-        < 1024 => bytes + " B",
-        < 1024 * 1024 => (bytes / 1024.0).ToString("0.#") + " KB",
-        _ => (bytes / 1024.0 / 1024.0).ToString("0.#") + " MB",
-    };
+    // 负数 = 大小未知（扫描没跑完），显示空；其余统一走 AppLog.Size（全项目唯一实现）。
+    private static string FormatSize(long bytes) => bytes < 0 ? "" : AppLog.Size(bytes);
 }
 
 /// <summary>
@@ -269,7 +264,7 @@ public sealed partial class GhostFilePage : Page
 
         try
         {
-            return await dialog.ShowAsync() == ContentDialogResult.Primary;
+            return await Core.DialogRunner.ShowAsync(dialog) == ContentDialogResult.Primary;
         }
         catch (Exception ex)
         {

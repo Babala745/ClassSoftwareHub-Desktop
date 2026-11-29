@@ -168,88 +168,95 @@ public sealed partial class SettingsPage : Page
     {
         base.OnNavigatedTo(e);
         _loading = true;
-
-        
-        
-        App.Content.Changed -= OnContentChanged;
-        App.Content.Changed += OnContentChanged;
-
-        var s = App.Settings.Current;
-        BackdropCombo.SelectedIndex = s.Backdrop switch
+        try
         {
-            "mica" => 1,
-            "solid" => 2,
-            _ => 0
-        };
-        AiTemplateCombo.SelectedIndex = s.HubAiTemplate switch
+        
+            App.Content.Changed -= OnContentChanged;
+            App.Content.Changed += OnContentChanged;
+
+            var s = App.Settings.Current;
+            BackdropCombo.SelectedIndex = s.Backdrop switch
+            {
+                "mica" => 1,
+                "solid" => 2,
+                _ => 0
+            };
+            AiTemplateCombo.SelectedIndex = s.HubAiTemplate switch
+            {
+                "course" => 1,
+                "solver" => 2,
+                "coder" => 3,
+                _ => 0,
+            };
+            TopMostSwitch.IsOn = s.AlwaysOnTop;
+            AutoStartSwitch.IsOn = s.AutoStart;
+            MinimizeSwitch.IsOn = s.MinimizeOnStart;
+            TraySwitch.IsOn = s.CloseToTray;
+            ShellMenuSwitch.IsOn = s.ShellMenuEnabled;
+            HotkeysSwitch.IsOn = s.HotkeysEnabled;
+            UpdateHotkeyButtons();
+            UpdateHotkeyStatus();
+            RefreshDisplayInfo();
+
+            ThemeCombo.SelectedIndex = s.Theme switch
+            {
+                "light" => 1,
+                "dark" => 2,
+                _ => 0
+            };
+
+        
+            GithubRouteCombo.SelectedIndex = Services.GithubRoute.Current switch
+            {
+                Services.GithubRoutes.SelfHosted => 1,
+                Services.GithubRoutes.Official => 2,
+                _ => 0,
+            };
+            UpdateGithubRouteHint();
+            RefreshDownloadFolder();
+
+        
+            DictSourceCombo.SelectedIndex = Core.Dictionary.DictSourceModes.Normalize(s.DictionarySource) switch
+            {
+                Core.Dictionary.DictSourceModes.OnlineFirst => 1,
+                Core.Dictionary.DictSourceModes.OfflineOnly => 2,
+                Core.Dictionary.DictSourceModes.OnlineOnly => 3,
+                _ => 0,
+            };
+
+        
+            SplitThemeSwitch.IsOn = s.SplitTheme;
+            ExtThemeCombo.SelectedIndex = s.ExternalTheme switch
+            {
+                "light" => 1,
+                "dark" => 2,
+                _ => 0
+            };
+            UpdateExtThemeAvailability();
+            UpdateMinimizeAvailability();
+
+            ChannelCombo.SelectedIndex = UpdateChannels.Parse(s.UpdateChannel) == UpdateChannel.Insider ? 1 : 0;
+            AutoCheckSwitch.IsOn = s.AutoCheckUpdate;
+        
+            KeepCombo.SelectedIndex = Math.Clamp(s.InstallerKeepCount, 1, 10) - 1;
+        
+            CacheKeepCombo.SelectedIndex = Math.Clamp(s.CacheKeepCount, 1, 10) - 1;
+        
+            LogKeepCombo.SelectedIndex = LogKeepIndex(s.LogKeepDays);
+            UpdateCurrent.Text = $"当前版本：{ShellConfig.VersionPrefix}{ShellConfig.DisplayVersion}· 更新源：{UpdateService.CreateDefault().Source.DisplayName}";
+
+            RefreshContentInfo();
+            BuildAboutHeader();
+            SettingsQuickGrid.ItemsSource = Core.QuickLinks.Build(App.Content.Ui);
+            ApplyQuickLinkIcons();
+        }
+        finally
         {
-            "course" => 1,
-            "solver" => 2,
-            "coder" => 3,
-            _ => 0,
-        };
-        TopMostSwitch.IsOn = s.AlwaysOnTop;
-        AutoStartSwitch.IsOn = s.AutoStart;
-        MinimizeSwitch.IsOn = s.MinimizeOnStart;
-        TraySwitch.IsOn = s.CloseToTray;
-        ShellMenuSwitch.IsOn = s.ShellMenuEnabled;
-        HotkeysSwitch.IsOn = s.HotkeysEnabled;
-        UpdateHotkeyButtons();
-        UpdateHotkeyStatus();
-        RefreshDisplayInfo();
-
-        ThemeCombo.SelectedIndex = s.Theme switch
-        {
-            "light" => 1,
-            "dark" => 2,
-            _ => 0
-        };
-
-        
-        GithubRouteCombo.SelectedIndex = Services.GithubRoute.Current switch
-        {
-            Services.GithubRoutes.SelfHosted => 1,
-            Services.GithubRoutes.Official => 2,
-            _ => 0,
-        };
-        UpdateGithubRouteHint();
-        RefreshDownloadFolder();
-
-        
-        DictSourceCombo.SelectedIndex = Core.Dictionary.DictSourceModes.Normalize(s.DictionarySource) switch
-        {
-            Core.Dictionary.DictSourceModes.OnlineFirst => 1,
-            Core.Dictionary.DictSourceModes.OfflineOnly => 2,
-            Core.Dictionary.DictSourceModes.OnlineOnly => 3,
-            _ => 0,
-        };
-
-        
-        SplitThemeSwitch.IsOn = s.SplitTheme;
-        ExtThemeCombo.SelectedIndex = s.ExternalTheme switch
-        {
-            "light" => 1,
-            "dark" => 2,
-            _ => 0
-        };
-        UpdateExtThemeAvailability();
-        UpdateMinimizeAvailability();
-
-        ChannelCombo.SelectedIndex = UpdateChannels.Parse(s.UpdateChannel) == UpdateChannel.Insider ? 1 : 0;
-        AutoCheckSwitch.IsOn = s.AutoCheckUpdate;
-        
-        KeepCombo.SelectedIndex = Math.Clamp(s.InstallerKeepCount, 1, 10) - 1;
-        
-        CacheKeepCombo.SelectedIndex = Math.Clamp(s.CacheKeepCount, 1, 10) - 1;
-        
-        LogKeepCombo.SelectedIndex = LogKeepIndex(s.LogKeepDays);
-        UpdateCurrent.Text = $"当前版本：{ShellConfig.VersionPrefix}{ShellConfig.DisplayVersion}· 更新源：{UpdateService.CreateDefault().Source.DisplayName}";
-
-        RefreshContentInfo();
-        BuildAboutHeader();
-        SettingsQuickGrid.ItemsSource = Core.QuickLinks.Build(App.Content.Ui);
-        ApplyQuickLinkIcons();
-        _loading = false;
+            // ⛔ 初始化中途炸了也得把"正在加载"这个锁解开 ——
+            //    设置页有二十几处 `if (_loading) return;` 的守卫，锁不解开就是整页只读，
+            //    用户只能把程序重启才能改设置。
+            _loading = false;
+        }
 
         
         
@@ -926,7 +933,7 @@ public sealed partial class SettingsPage : Page
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(confirm) != ContentDialogResult.Primary) return;
 
         await UpdateFlow.RunAsync(XamlRoot, _updater, release, "正在安装指定版本");
     }
@@ -1086,7 +1093,7 @@ public sealed partial class SettingsPage : Page
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(confirm) != ContentDialogResult.Primary) return;
 
         await UpdateFlow.InstallLocalAsync(f.FullPath);
     }
@@ -1103,7 +1110,7 @@ public sealed partial class SettingsPage : Page
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(confirm) != ContentDialogResult.Primary) return;
 
         InstallerCleanup.TryDeleteWithMd5(f.FullPath);
         RefreshInstallerList();
@@ -1283,7 +1290,7 @@ public sealed partial class SettingsPage : Page
             }
         };
 
-        await dialog.ShowAsync();
+        await Core.DialogRunner.ShowAsync(dialog);
 
         
         App.MainWindow?.Shell.ReloadNavLayout();
@@ -1350,7 +1357,7 @@ public sealed partial class SettingsPage : Page
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(confirm) != ContentDialogResult.Primary) return;
 
         var result = await Task.Run(() => Services.CacheHome.ClearAll());
         RefreshCacheList();
@@ -1376,7 +1383,7 @@ public sealed partial class SettingsPage : Page
             Content = message,
             CloseButtonText = closeText,
         };
-        await dialog.ShowAsync();
+        await Core.DialogRunner.ShowAsync(dialog);
     }
 
     
@@ -1707,7 +1714,7 @@ public sealed partial class SettingsPage : Page
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(confirm) != ContentDialogResult.Primary) return;
 
         Services.CacheHome.TryDelete(inst.Name);
         RefreshCacheList();
@@ -1746,13 +1753,7 @@ public sealed partial class SettingsPage : Page
         return page;
     }
 
-    private static string FormatSize(long bytes)
-    {
-        if (bytes >= 1024 * 1024 * 1024) return $"{bytes / 1024.0 / 1024 / 1024:0.0#} GB";
-        if (bytes >= 1024 * 1024) return $"{bytes / 1024.0 / 1024:0.0#} MB";
-        if (bytes >= 1024) return $"{bytes / 1024.0:0} KB";
-        return $"{bytes} B";
-    }
+    private static string FormatSize(long bytes) => AppLog.Size(bytes);
 
     
 
@@ -1916,7 +1917,7 @@ public sealed partial class SettingsPage : Page
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(confirm) != ContentDialogResult.Primary) return;
 
         Services.LogHome.TryDelete(s.Name);
         RefreshLogList();

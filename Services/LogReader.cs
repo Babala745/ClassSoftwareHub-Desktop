@@ -163,12 +163,8 @@ public static class LogReader
     public static (string Short, string Long) Describe(string name) =>
         Known.TryGetValue(name, out var d) ? d : ("应用日志", "应用日志。");
 
-    public static string SizeText(long bytes) => bytes switch
-    {
-        < 1024 => $"{bytes} B",
-        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
-        _ => $"{bytes / 1048576.0:0.#} MB",
-    };
+    /// <summary>体积可读化。格式统一走 <see cref="AppLog.Size"/>（全项目唯一一份实现）。</summary>
+    public static string SizeText(long bytes) => AppLog.Size(bytes);
 
     // ── 级别配色（SystemFillColor* 只能代码查表，§D-3） ──────
 

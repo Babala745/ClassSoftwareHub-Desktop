@@ -460,17 +460,9 @@ public sealed partial class ImageColorToolPage : Page
 
     private void CopyValue(string value)
     {
-        try
-        {
-            var dp = new DataPackage();
-            dp.SetText(value);
-            Clipboard.SetContent(dp);
-            Toast.Text = "已复制 " + value;
-        }
-        catch
-        {
-            Toast.Text = "复制失败（剪贴板被占用）";
-        }
+        Toast.Text = Core.ClipboardHelper.CopyText(value)
+            ? "已复制 " + value
+            : "复制失败（剪贴板被占用）";
     }
 
     

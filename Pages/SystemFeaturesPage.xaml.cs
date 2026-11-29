@@ -487,7 +487,7 @@ public sealed partial class SystemFeaturesPage : Page
                 DefaultButton = ContentDialogButton.Close,
             };
 
-            return await dialog.ShowAsync() == ContentDialogResult.Primary;
+            return await Core.DialogRunner.ShowAsync(dialog) == ContentDialogResult.Primary;
         }
         catch (Exception ex)
         {

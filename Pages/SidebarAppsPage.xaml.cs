@@ -212,7 +212,7 @@ public sealed partial class SidebarAppsPage : Page
             .ToList();
 
         var dialog = new AppPickerDialog(scanned, existingPaths) { XamlRoot = XamlRoot };
-        var result = await dialog.ShowAsync();
+        var result = await Core.DialogRunner.ShowAsync(dialog);
 
         if (result == ContentDialogResult.Secondary)
         {
@@ -304,7 +304,7 @@ public sealed partial class SidebarAppsPage : Page
 
         try
         {
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await Core.DialogRunner.ShowAsync(dialog) != ContentDialogResult.Primary) return;
         }
         catch (Exception ex)
         {

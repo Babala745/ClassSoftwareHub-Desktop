@@ -360,18 +360,10 @@ public sealed partial class QuickLookupWindow : Window
     {
         if (TransTarget.Text.Length == 0) return;
 
-        try
-        {
-            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(TransTarget.Text);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-
+        if (Core.ClipboardHelper.CopyText(TransTarget.Text))
             ShowNote(TransNotice, "已复制译文。", InfoBarSeverity.Success);
-        }
-        catch (Exception ex)
-        {
-            ShowNote(TransNotice, "复制失败：" + ex.Message, InfoBarSeverity.Error);
-        }
+        else
+            ShowNote(TransNotice, "复制失败：剪贴板被其它程序占着", InfoBarSeverity.Error);
     }
 
     // ── 公用 ─────────────────────────────────────────────────────────────

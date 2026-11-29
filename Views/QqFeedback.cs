@@ -22,17 +22,6 @@ internal static class QqFeedback
     /// </summary>
     public static bool Copy(string text)
     {
-        try
-        {
-            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(text);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-            return true;
-        }
-        catch (System.Exception ex)
-        {
-            ScreenCapture.Log("反馈信息复制失败: " + ex.Message);
-            return false;
-        }
+        return Core.ClipboardHelper.CopyText(text);
     }
 }

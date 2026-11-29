@@ -652,7 +652,7 @@ public sealed partial class SnipEditorWindow : Window
                 DefaultButton = ContentDialogButton.Primary,
             };
 
-            var res = await dlg.ShowAsync();
+            var res = await Core.DialogRunner.ShowAsync(dlg);
             var text = box.Text?.Trim();
             if (res != ContentDialogResult.Primary || string.IsNullOrEmpty(text)) return;
 

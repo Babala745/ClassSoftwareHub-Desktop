@@ -511,7 +511,7 @@ public sealed partial class UninstallPage : Page
             CloseButtonText = "关闭",
         };
 
-        await dialog.ShowAsync();
+        await Core.DialogRunner.ShowAsync(dialog);
     }
 
     /// <summary>残留状态下的说明：讲清判据与边界，别让人以为这是"灵媒"。</summary>
@@ -635,7 +635,7 @@ public sealed partial class UninstallPage : Page
             DefaultButton = ContentDialogButton.Close,
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(dialog) != ContentDialogResult.Primary) return;
 
         _busy = true;
         RescanButton.IsEnabled = false;
@@ -730,7 +730,7 @@ public sealed partial class UninstallPage : Page
             Content = new TextBlock { Text = body, FontSize = 13, TextWrapping = TextWrapping.Wrap },
             CloseButtonText = "关闭",
         };
-        await dialog.ShowAsync();
+        await Core.DialogRunner.ShowAsync(dialog);
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -859,7 +859,7 @@ public sealed partial class UninstallPage : Page
         // ⚠️ 同一时刻只允许一个 ContentDialog（还有弹窗开着时 ShowAsync 会直接抛）
         try
         {
-            await dialog.ShowAsync();
+            await Core.DialogRunner.ShowAsync(dialog);
         }
         catch (Exception ex)
         {
@@ -977,13 +977,7 @@ public sealed partial class UninstallPage : Page
         LeftoverSummary.Text = text;
     }
 
-    private static string HumanSize(long bytes) => bytes switch
-    {
-        < 1024 => $"{bytes} B",
-        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
-        < 1024L * 1024 * 1024 => $"{bytes / 1048576.0:0.#} MB",
-        _ => $"{bytes / 1073741824.0:0.##} GB",
-    };
+    private static string HumanSize(long bytes) => AppLog.Size(bytes);
 
     /// <summary>
     /// 执行清理。⚠️ 真正的删除在后台线程上跑（注册表遍历 + 文件移动都可能慢），
@@ -1010,7 +1004,7 @@ public sealed partial class UninstallPage : Page
             DefaultButton = ContentDialogButton.Close,
         };
 
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(confirm) != ContentDialogResult.Primary) return;
 
         _busy = true;
         CleanButton.IsEnabled = false;
@@ -1055,7 +1049,7 @@ public sealed partial class UninstallPage : Page
                 : ContentDialogButton.Close,
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await Core.DialogRunner.ShowAsync(dialog);
 
         if (result == ContentDialogResult.Primary && report.QuarantineDir.Length > 0)
             OpenInExplorer(report.QuarantineDir);
@@ -1133,19 +1127,7 @@ public sealed partial class UninstallPage : Page
         }
     }
 
-    private static void CopyText(string text)
-    {
-        try
-        {
-            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(text);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        }
-        catch (Exception ex)
-        {
-            AppLog.Exception("uninstall", ex, "复制路径到剪贴板");
-        }
-    }
+    private static void CopyText(string text) => Core.ClipboardHelper.CopyText(text);
 
     /// <summary>清理确认框的正文：说清"会发生什么、后悔药在哪"。</summary>
     private static UIElement BuildCleanConfirmBody(int count, long size)

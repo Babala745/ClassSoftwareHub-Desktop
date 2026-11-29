@@ -360,7 +360,7 @@ public sealed partial class ShellPage : UserControl
 
         if (type == typeof(ToolsPage))
         {
-            return parameter as string switch
+            return (parameter as string) switch
             {
                 "utility" => "tools-utility",
                 "system" => "tools-system",
@@ -673,20 +673,61 @@ public sealed partial class ShellPage : UserControl
         }
     }
 
+    /// <summary>
+    /// 页面 tag → 页面类型（外加可选参数）。
+    ///
+    /// <para>⚠️ **加页面只改这张表**（AGENTS.md §11.5 的约定：别再写 case）。
+    /// 以前这里是三十多个 <c>case</c> 的 switch，加一个页面要改两处（switch + 导航树），
+    /// 漏一处的症状是"链接点了没反应"—— 现在多出来的地方一眼可见。</para>
+    ///
+    /// <para>参数：只有「软件清单」那几个需要带值，其余一律 null。</para>
+    /// </summary>
+    private static readonly Dictionary<string, (Type Page, object? Param)> PageRoutes =
+        new(StringComparer.Ordinal)
+        {
+            ["announce"] = (typeof(Tools.AnnouncePage), null),
+            ["submit"] = (typeof(SubmitPage), null),
+            ["about"] = (typeof(AboutPage), null),
+            ["feedback"] = (typeof(FeedbackPage), null),
+            ["feedback-form"] = (typeof(FeedbackFormPage), null),
+            ["downloads"] = (typeof(DownloadsPage), null),
+            ["machinecheck"] = (typeof(MachineCheckPage), null),
+            ["procguard"] = (typeof(ProcessGuardPage), null),
+            ["uninstaller"] = (typeof(UninstallPage), null),
+            ["startup"] = (typeof(StartupPage), null),
+            ["logs"] = (typeof(LogViewerPage), null),
+            ["dictionary"] = (typeof(DictionaryPage), null),
+            ["experimental"] = (typeof(ExperimentalPage), null),
+            ["changelog"] = (typeof(ChangelogPage), null),
+            ["settings"] = (typeof(SettingsPage), null),
+            ["sidebar"] = (typeof(SidebarLayoutPage), null),
+            ["sidebar-library"] = (typeof(SidebarLibraryPage), null),
+            ["sidebar-apps"] = (typeof(SidebarAppsPage), null),
+            ["sidebar-look"] = (typeof(SidebarLookPage), null),
+            ["sidebar-tools"] = (typeof(SidebarToolsPage), null),
+            ["hubai"] = (typeof(HubAiPage), null),
+            ["hubai-settings"] = (typeof(HubAiSettingsPage), null),
+            ["docs"] = (typeof(DocLibraryPage), null),
+            ["apps"] = (typeof(SoftwarePage), ""),
+            ["home"] = (typeof(WelcomePage), null),
+        };
+
+    /// <summary>工具分组页 tag → 分组参数（ToolsPage 认这三个）。</summary>
+    private static readonly Dictionary<string, string> ToolGroupRoutes = new(StringComparer.Ordinal)
+    {
+        ["tools-classroom"] = "classroom",
+        ["tools-utility"] = "utility",
+        ["tools-system"] = "system",
+    };
+
     private void NavigateTagCore(string tag)
     {
-        CurrentTag = tag;   
+        CurrentTag = tag;
 
-        
-        
+        // 工具：按 Id 反查工具表（别写 case —— 工具表才是唯一事实来源）
         var toolDef = ToolCatalog.All.FirstOrDefault(t => t.Id == tag);
         if (toolDef?.Page is not null)
         {
-            
-            
-            
-            
-            
             if (ToolCarrier.RequestFor(toolDef.WebToolId, toolDef.Page, null) is { } toolRequest)
                 ContentFrame.Navigate(typeof(ToolHostPage), toolRequest);
             else
@@ -694,126 +735,35 @@ public sealed partial class ShellPage : UserControl
             return;
         }
 
-        switch (tag)
+        // 工具分组页
+        if (ToolGroupRoutes.TryGetValue(tag, out var group))
         {
-            case "announce":
-                
-                
-                ContentFrame.Navigate(typeof(Tools.AnnouncePage));
-                return;
-            case "submit":
-                
-                
-                
-                
-                ContentFrame.Navigate(typeof(SubmitPage));
-                return;
-            case "about":
-                
-                ContentFrame.Navigate(typeof(AboutPage));
-                return;
-            case "feedback":
-                ContentFrame.Navigate(typeof(FeedbackPage));
-                return;
-            case "feedback-form":
-                
-                
-                
-                ContentFrame.Navigate(typeof(FeedbackFormPage));
-                return;
-            case "downloads":
-                ContentFrame.Navigate(typeof(DownloadsPage));
-                return;
-            case "machinecheck":
-                ContentFrame.Navigate(typeof(MachineCheckPage));
-                return;
-            case "procguard":
-                ContentFrame.Navigate(typeof(ProcessGuardPage));
-                return;
-            case "uninstaller":
-                
-                ContentFrame.Navigate(typeof(UninstallPage));
-                return;
-            case "startup":
-                
-                ContentFrame.Navigate(typeof(StartupPage));
-                return;
-            
-            
-            
-            
-            
-            case "logs":
-                ContentFrame.Navigate(typeof(LogViewerPage));
-                return;
-            
-            
-            
-            case "dictionary":
-                
-                
-                ContentFrame.Navigate(typeof(DictionaryPage));
-                return;
-            case "experimental":
-                
-                ContentFrame.Navigate(typeof(ExperimentalPage));
-                return;
-            case "changelog":
-                ContentFrame.Navigate(typeof(ChangelogPage));
-                return;
-            case "settings-migration":
-                Views.Migration.MigrationWindow.Show();
-                return;
-            case "settings":
-                ContentFrame.Navigate(typeof(SettingsPage));
-                return;
-            case "sidebar":
-                ContentFrame.Navigate(typeof(SidebarLayoutPage));
-                return;
-            case "sidebar-library":
-                ContentFrame.Navigate(typeof(SidebarLibraryPage));
-                return;
-            case "sidebar-apps":
-                ContentFrame.Navigate(typeof(SidebarAppsPage));
-                return;
-            case "sidebar-look":
-                ContentFrame.Navigate(typeof(SidebarLookPage));
-                return;
-            case "sidebar-tools":
-                ContentFrame.Navigate(typeof(SidebarToolsPage));
-                return;
-            case "tools-classroom":
-                ContentFrame.Navigate(typeof(ToolsPage), "classroom");
-                return;
-            case "tools-utility":
-                ContentFrame.Navigate(typeof(ToolsPage), "utility");
-                return;
-            case "tools-system":
-                ContentFrame.Navigate(typeof(ToolsPage), "system");
-                return;
-            case "apps":
-                ContentFrame.Navigate(typeof(SoftwarePage), "");
-                return;
-            case "hubai":
-                
-                ContentFrame.Navigate(typeof(HubAiPage));
-                return;
-            case "docs":
-                
-                ContentFrame.Navigate(typeof(DocLibraryPage));
-                return;
-            case "hubai-settings":
-                
-                ContentFrame.Navigate(typeof(HubAiSettingsPage));
-                return;
-            case "home":
-            default:
-                if (tag.StartsWith("cat:", StringComparison.Ordinal))
-                    ContentFrame.Navigate(typeof(SoftwarePage), tag.Substring(4));
-                else
-                    ContentFrame.Navigate(typeof(WelcomePage));
-                return;
+            ContentFrame.Navigate(typeof(ToolsPage), group);
+            return;
         }
+
+        // 设置迁移向导是**弹窗**不是页面
+        if (tag == "settings-migration")
+        {
+            Views.Migration.MigrationWindow.Show();
+            return;
+        }
+
+        // 软件分类：cat:<分类名>
+        if (tag.StartsWith("cat:", StringComparison.Ordinal))
+        {
+            ContentFrame.Navigate(typeof(SoftwarePage), tag.Substring(4));
+            return;
+        }
+
+        if (PageRoutes.TryGetValue(tag, out var route))
+        {
+            ContentFrame.Navigate(route.Page, route.Param);
+            return;
+        }
+
+        // 不认识的 tag：回首页（别把用户晾在原地）
+        ContentFrame.Navigate(typeof(WelcomePage));
     }
 
     

@@ -99,7 +99,7 @@ public static class UpdateFlow
             DefaultButton = ContentDialogButton.Primary,
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await Core.DialogRunner.ShowAsync(dialog);
         var choice = result switch
         {
             ContentDialogResult.Primary => UpdateChoice.Now,
@@ -344,7 +344,7 @@ public static class UpdateFlow
             try { cts.Cancel(); } catch { /* 已经取消过了 */ }
         };
 
-        _ = dialog.ShowAsync();
+        _ = Core.DialogRunner.ShowAsync(dialog);
 
         // 空闲超时（不是总时长）：连续这么久没有任何进度就认定卡死。
         // 慢速下载不会被误杀 —— 每来一次进度就续期一次。

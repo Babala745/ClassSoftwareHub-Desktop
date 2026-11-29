@@ -786,23 +786,8 @@ public sealed partial class AppDataPage : Page
             "本机可能没有可用的默认浏览器。可以手动复制路径后在搜索框里查：" + row.MeasuredPath);
     }
 
-    /// <summary>复制到剪贴板。⚠️ 必须带 <c>Flush()</c> —— 不加这句，本程序一退出剪贴板里就空了。</summary>
-    private static bool CopyText(string text)
-    {
-        try
-        {
-            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(text);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-            Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            AppLog.Exception("appdata", ex, "复制路径：" + text);
-            return false;
-        }
-    }
+    /// <summary>复制到剪贴板。失败返回 false，调用方给用户一句提示。</summary>
+    private static bool CopyText(string text) => Core.ClipboardHelper.CopyText(text);
 
     /// <summary>
     /// 用**系统默认浏览器**去 Bing 搜这个目录。
@@ -878,129 +863,144 @@ public sealed partial class AppDataPage : Page
             DefaultButton = ContentDialogButton.Close,
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Core.DialogRunner.ShowAsync(dialog) != ContentDialogResult.Primary) return;
 
         _busy = true;
         RescanButton.IsEnabled = false;
         CategoryBox.IsEnabled = false;
         UpdateActionBar();                       // 让三颗按钮一起变灰
-
-        var okCount = 0;
-        var partialCount = 0;   // 删掉了一部分、但有文件被占用跳过（2026-10-29 拆出来，见下面判定）
-        var failCount = 0;
-        var skipped = 0;
-        var freed = 0L;
-        var notes = new List<string>();
-        var partialNotes = new List<string>();   // 「清掉一部分」的目录名，单独一张单子（别混进失败清单）
-
-        // 登记一条清理任务，进度与结局都回报给「任务进行」（2026-10-29 加）。
-        // 为什么：清一个几百 MB 的缓存目录要几十秒，用户一旦切走页面，这边就只剩一个空壳，
-        // 既看不到跑到哪、也不知道有没有完成（Nick：「孤零零的在那里」）。
-        var totalBytes = Math.Max(1, work.Sum(r => Math.Max(0, r.Bytes)));
-        var task = Services.DownloadManager.Current.TrackCleanup(
-            work.Count == 1 ? $"清理「{work[0].Name}」" : $"清理 {work.Count} 个缓存目录", totalBytes);
-
-        // 只有清理线程在写这两个量，所以不需要 Interlocked；节流到 120ms 一次，
-        // 否则一个几万文件的小目录会把绑定刷爆。
-        long deletedBytes = 0;
-        long lastReportTick = 0;
-
-        // ⚠️ 用主窗口的调度器而不是页面自己的：清理跑起来之后用户很可能切去别的页面，
-        //    这一页一旦不在可视化树里，它自己的 DispatcherQueue 就不可靠了 —— 进度会停在半路，
-        //    而清理其实还在后台跑。主窗口活着的整个会话里都在。
-        var uiQueue = App.MainWindow?.DispatcherQueue ?? DispatcherQueue;
-
-        void OnBytesDeleted(long n)
+        try
         {
-            deletedBytes += n;
+            var okCount = 0;
+            var partialCount = 0;   // 删掉了一部分、但有文件被占用跳过（2026-10-29 拆出来，见下面判定）
+            var failCount = 0;
+            var skipped = 0;
+            var freed = 0L;
+            var notes = new List<string>();
+            var partialNotes = new List<string>();   // 「清掉一部分」的目录名，单独一张单子（别混进失败清单）
 
-            var tick = Environment.TickCount64;
-            if (tick - lastReportTick < 120) return;
-            lastReportTick = tick;
+            // 登记一条清理任务，进度与结局都回报给「任务进行」（2026-10-29 加）。
+            // 为什么：清一个几百 MB 的缓存目录要几十秒，用户一旦切走页面，这边就只剩一个空壳，
+            // 既看不到跑到哪、也不知道有没有完成（Nick：「孤零零的在那里」）。
+            var totalBytes = Math.Max(1, work.Sum(r => Math.Max(0, r.Bytes)));
+            var task = Services.DownloadManager.Current.TrackCleanup(
+                work.Count == 1 ? $"清理「{work[0].Name}」" : $"清理 {work.Count} 个缓存目录", totalBytes);
 
-            var snapshot = deletedBytes;
-            uiQueue.TryEnqueue(() =>
-                Services.DownloadManager.Current.ReportCleanupProgress(task, snapshot, totalBytes));
-        }
+            // 只有清理线程在写这两个量，所以不需要 Interlocked；节流到 120ms 一次，
+            // 否则一个几万文件的小目录会把绑定刷爆。
+            long deletedBytes = 0;
+            long lastReportTick = 0;
 
-        foreach (var row in work)
-        {
-            row.Busy = true;
-            var before = Math.Max(0, row.Bytes);
+            // ⚠️ 用主窗口的调度器而不是页面自己的：清理跑起来之后用户很可能切去别的页面，
+            //    这一页一旦不在可视化树里，它自己的 DispatcherQueue 就不可靠了 —— 进度会停在半路，
+            //    而清理其实还在后台跑。主窗口活着的整个会话里都在。
+            var uiQueue = App.MainWindow?.DispatcherQueue ?? DispatcherQueue;
 
-            try
+            void OnBytesDeleted(long n)
             {
-                // ⚠️ **串行**跑：这是秒级动作，几条并行没有意义，
-                //    而串行能保证同一父目录下的两条规则不会互相把对方刚重建的目录当成残留。
-                var entry = row.Entry!;
-                var outcome = await Task.Run(() => AppDataScan.Clean(entry, CancellationToken.None, OnBytesDeleted));
+                deletedBytes += n;
 
-                // 清完重新量一次，把新体积如实显示出来（而不是假报 0 或者留着旧数）
-                var (bytes, files) = await Task.Run(() => AppDataScan.Measure(row.MeasuredPath, CancellationToken.None));
-                row.Bytes = bytes;
-                row.Files = files;
+                var tick = Environment.TickCount64;
+                if (tick - lastReportTick < 120) return;
+                lastReportTick = tick;
 
-                if (outcome.Ok)
+                var snapshot = deletedBytes;
+                uiQueue.TryEnqueue(() =>
+                    Services.DownloadManager.Current.ReportCleanupProgress(task, snapshot, totalBytes));
+            }
+
+            foreach (var row in work)
+            {
+                row.Busy = true;
+                var before = Math.Max(0, row.Bytes);
+
+                try
                 {
-                    okCount++;
-                    skipped += outcome.Skipped;
-                    freed += before - bytes;
-                    row.Status = outcome.Skipped > 0 ? $"已清空（跳过 {outcome.Skipped} 项）" : "已清空";
+                    // ⚠️ **串行**跑：这是秒级动作，几条并行没有意义，
+                    //    而串行能保证同一父目录下的两条规则不会互相把对方刚重建的目录当成残留。
+                    var entry = row.Entry!;
+                    var outcome = await Task.Run(() => AppDataScan.Clean(entry, CancellationToken.None, OnBytesDeleted));
+
+                    // 清完重新量一次，把新体积如实显示出来（而不是假报 0 或者留着旧数）
+                    var (bytes, files) = await Task.Run(() => AppDataScan.Measure(row.MeasuredPath, CancellationToken.None));
+                    row.Bytes = bytes;
+                    row.Files = files;
+
+                    if (outcome.Ok)
+                    {
+                        okCount++;
+                        skipped += outcome.Skipped;
+                        freed += before - bytes;
+                        row.Status = outcome.Skipped > 0 ? $"已清空（跳过 {outcome.Skipped} 项）" : "已清空";
+                    }
+                    else if (outcome.Cleaned > 0)
+                    {
+                        // 「删掉了一部分，剩下几个正被占用」——这不是失败（2026-10-29 修）。
+                        // ⚠️ 以前一律算 failCount，于是一个清掉了 99% 的目录会把整条任务标成「未完成」，
+                        //    用户看到的就是「部分目录没清理成功」，再点重试又走进下载分支报 url 为空。
+                        partialCount++;
+                        skipped += outcome.Skipped;
+                        freed += before - bytes;
+                        row.Status = $"部分清理（跳过 {outcome.Skipped} 项）";
+                        partialNotes.Add($"「{row.Name}」：{outcome.Message}");
+                    }
+                    else
+                    {
+                        failCount++;
+                        row.Status = "";
+                        notes.Add($"「{row.Name}」：{outcome.Message}");
+                    }
                 }
-                else if (outcome.Cleaned > 0)
-                {
-                    // 「删掉了一部分，剩下几个正被占用」——这不是失败（2026-10-29 修）。
-                    // ⚠️ 以前一律算 failCount，于是一个清掉了 99% 的目录会把整条任务标成「未完成」，
-                    //    用户看到的就是「部分目录没清理成功」，再点重试又走进下载分支报 url 为空。
-                    partialCount++;
-                    skipped += outcome.Skipped;
-                    freed += before - bytes;
-                    row.Status = $"部分清理（跳过 {outcome.Skipped} 项）";
-                    partialNotes.Add($"「{row.Name}」：{outcome.Message}");
-                }
-                else
+                catch (Exception ex)
                 {
                     failCount++;
                     row.Status = "";
-                    notes.Add($"「{row.Name}」：{outcome.Message}");
+                    AppLog.Fail("appdata", ex, "清理：" + row.Name);
+                    notes.Add($"「{row.Name}」：遇到错误，详情见日志。");
+                }
+                finally
+                {
+                    row.Busy = false;
                 }
             }
-            catch (Exception ex)
+
+            _busy = false;
+            RescanButton.IsEnabled = true;
+            CategoryBox.IsEnabled = true;
+
+            // 任务收尾：清干净或「部分清掉」都算完成（剩下那几个被占用的文件，页面结果框里会说清），
+            // 只有整个目录一个文件都没删掉才算未完成。
+            if (failCount == 0 && (okCount > 0 || partialCount > 0))
+                Services.DownloadManager.Current.CompleteCleanup(task, freed);
+            else
+                Services.DownloadManager.Current.FailExternal(task,
+                    failCount > 0 ? $"{failCount} 个目录未能完成" : "没有可清理的内容");
+
+            // ⛔ 走 ShowCategory 而不是就地改：清完体积变小，计数行、下拉里的数字、动作条都要跟着重算。
+            //    顺带把勾选清空 —— 已经清过的项留在勾选区里只会让人以为还能再清一次。
+            ClearAllChecks();
+            ShowCategory();
+            RefreshCounts();
+
+            await InfoAsync(failCount == 0 && partialCount == 0 ? "清理完成" : "部分完成",
+                BuildResultBody(okCount, partialCount, failCount, freed, skipped, notes, partialNotes));
+        }
+        finally
+        {
+            // ⛔ 兜底：上面任何一步炸了（磁盘满、目录被占用、接口变了），
+            //    都得把"正在忙"这个状态解掉 —— 否则整页按钮永久变灰，
+            //    用户只能重启程序才能继续用这一页。
+            if (_busy)
             {
-                failCount++;
-                row.Status = "";
-                AppLog.Fail("appdata", ex, "清理：" + row.Name);
-                notes.Add($"「{row.Name}」：遇到错误，详情见日志。");
-            }
-            finally
-            {
-                row.Busy = false;
+                _busy = false;
+                RescanButton.IsEnabled = true;
+                CategoryBox.IsEnabled = true;
+                UpdateActionBar();
             }
         }
-
-        _busy = false;
-        RescanButton.IsEnabled = true;
-        CategoryBox.IsEnabled = true;
-
-        // 任务收尾：清干净或「部分清掉」都算完成（剩下那几个被占用的文件，页面结果框里会说清），
-        // 只有整个目录一个文件都没删掉才算未完成。
-        if (failCount == 0 && (okCount > 0 || partialCount > 0))
-            Services.DownloadManager.Current.CompleteCleanup(task, freed);
-        else
-            Services.DownloadManager.Current.FailExternal(task,
-                failCount > 0 ? $"{failCount} 个目录未能完成" : "没有可清理的内容");
-
-        // ⛔ 走 ShowCategory 而不是就地改：清完体积变小，计数行、下拉里的数字、动作条都要跟着重算。
-        //    顺带把勾选清空 —— 已经清过的项留在勾选区里只会让人以为还能再清一次。
-        ClearAllChecks();
-        ShowCategory();
-        RefreshCounts();
-
-        await InfoAsync(failCount == 0 && partialCount == 0 ? "清理完成" : "部分完成",
-            BuildResultBody(okCount, partialCount, failCount, freed, skipped, notes, partialNotes));
     }
 
-    private static UIElement BuildConfirmBody(
+    private UIElement BuildConfirmBody(
         IReadOnlyList<AppDataRow> rows, long total, int fileCount, IReadOnlyList<string> running)
     {
         var panel = new StackPanel { Spacing = 12 };
@@ -1109,12 +1109,17 @@ public sealed partial class AppDataPage : Page
         return sb.ToString();
     }
 
-    /// <summary>拿主题画刷；拿不到就返回 null（⛔ 别写死 RGB —— 深色浅色两套主题都要对）。</summary>
-    private static Brush? Res(string key)
+    /// <summary>
+    /// 拿主题画刷；拿不到就返回 null（⛔ 别写死 RGB —— 深色浅色两套主题都要对）。
+    /// ⚠️ 走 <see cref="ThemeBrush.Get"/> 而不是 <c>Application.Current.Resources</c>：
+    /// 后者认的是**系统**主题，"应用浅色 + 系统深色"时会出现白字画在浅色背景上。
+    /// 传 <c>this</c>（本页自己）→ 按**它所在那棵树**的主题取色。
+    /// </summary>
+    private Brush? Res(string key)
     {
         try
         {
-            return Application.Current.Resources.TryGetValue(key, out var value) ? value as Brush : null;
+            return ThemeBrush.Get(this, key);
         }
         catch (Exception ex)
         {
@@ -1133,7 +1138,7 @@ public sealed partial class AppDataPage : Page
             Content = new TextBlock { Text = body, FontSize = 13, TextWrapping = TextWrapping.Wrap },
             CloseButtonText = "关闭",
         };
-        await dialog.ShowAsync();
+        await Core.DialogRunner.ShowAsync(dialog);
     }
 
     // ── 说明 ──────────────────────────────────────────────────────────
@@ -1148,7 +1153,7 @@ public sealed partial class AppDataPage : Page
             Content = BuildAboutBody(),
             CloseButtonText = "关闭",
         };
-        await dialog.ShowAsync();
+        await Core.DialogRunner.ShowAsync(dialog);
     }
 
     private static UIElement BuildAboutBody()

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Data;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -178,21 +179,30 @@ public sealed partial class PickNumberToolPage : Page
     private async void OpenRoster_Click(object sender, RoutedEventArgs e)
     {
         HideError();
-        var dialog = new Views.RosterEditorDialog(_roster, _rosterSource) { XamlRoot = XamlRoot };
-        await dialog.ShowAsync();
+        try
+        {
+            var dialog = new Views.RosterEditorDialog(_roster, _rosterSource) { XamlRoot = XamlRoot };
+            await Core.DialogRunner.ShowAsync(dialog);
 
-        var updated = dialog.Result;
-        var same = updated.Count == _roster.Count && !updated.Where((n, i) => n != _roster[i]).Any();
-        if (same) return;
+            var updated = dialog.Result;
+            var same = updated.Count == _roster.Count && !updated.Where((n, i) => n != _roster[i]).Any();
+            if (same) return;
 
-        _roster.Clear();
-        _roster.AddRange(updated);
-        _usedNames.Clear();
+            _roster.Clear();
+            _roster.AddRange(updated);
+            _usedNames.Clear();
 
-        SaveConfig();
-        RefreshRosterText();
-        RefreshHints();
-        Toast.Text = $"名单已更新，共 {_roster.Count} 人（抽号记录已重置）。";
+            SaveConfig();
+            RefreshRosterText();
+            RefreshHints();
+            Toast.Text = $"名单已更新，共 {_roster.Count} 人（抽号记录已重置）。";
+        }
+        catch (Exception ex)
+        {
+            // ⛔ async void 里不接住 = 异常一路冒到全局处理器（Release 下界面毫无反应）。
+            Core.AppLog.Exception("pick", ex, "打开名单编辑失败");
+            ShowError("名单编辑没能打开：" + ex.Message);
+        }
     }
 
     // ══════════ 设置 ══════════
@@ -793,14 +803,9 @@ public sealed partial class PickNumberToolPage : Page
     private void CopyGroups_Click(object sender, RoutedEventArgs e)
     {
         if (_groupText.Length == 0) return;
-        try
-        {
-            var dp = new DataPackage();
-            dp.SetText(_groupText);
-            Clipboard.SetContent(dp);
-            Toast.Text = "已复制分组结果";
-        }
-        catch { Toast.Text = "复制失败"; }
+        Toast.Text = Core.ClipboardHelper.CopyText(_groupText)
+            ? "已复制分组结果"
+            : "复制失败";
     }
 
     // ══════════ 本地存档 + 小工具 ══════════
@@ -854,10 +859,18 @@ public sealed partial class PickNumberToolPage : Page
     private async void SampleRoster_Click(object sender, RoutedEventArgs e)
     {
         HideError();
-        var dialog = new Views.RosterSampleDialog(_roster.Count > 0) { XamlRoot = XamlRoot };
-        await dialog.ShowAsync();
+        try
+        {
+            var dialog = new Views.RosterSampleDialog(_roster.Count > 0) { XamlRoot = XamlRoot };
+            await Core.DialogRunner.ShowAsync(dialog);
 
-        if (dialog.UseSampleRequested) UseSampleRoster();
+            if (dialog.UseSampleRequested) UseSampleRoster();
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("pick", ex, "打开示例名单失败");
+            ShowError("示例名单没能打开：" + ex.Message);
+        }
     }
 
     /// <summary>把示例的 10 个姓名装进抽取池，并切到名单模式 —— 让用户立刻能试一次。</summary>
@@ -881,6 +894,7 @@ public sealed partial class PickNumberToolPage : Page
     private async void ImportRoster_Click(object sender, RoutedEventArgs e)
     {
         HideError();
+        string? fileName = null;
         try
         {
             var picker = new FileOpenPicker
@@ -894,8 +908,10 @@ public sealed partial class PickNumberToolPage : Page
             WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow!));
             var file = await picker.PickSingleFileAsync();
             if (file is null) return;
+            fileName = file.Name;
 
-            var names = NameRoster.Read(file.Path);
+            // ⛔ 名单文件可能很大（最多 20000 行），解析放后台线程 —— 放 UI 线程上界面会僵住。
+            var names = await Task.Run(() => NameRoster.Read(file.Path));
             if (names.Count == 0)
             {
                 ShowError("该文件中未读取到姓名。txt / csv 请每行一个（或用逗号分隔）；"
@@ -918,6 +934,7 @@ public sealed partial class PickNumberToolPage : Page
         }
         catch (Exception ex)
         {
+            Core.AppLog.Exception("pick", ex, "导入名单失败：" + fileName);
             ShowError("读取名单失败：" + ex.Message);
         }
     }

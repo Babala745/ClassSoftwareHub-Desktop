@@ -154,7 +154,7 @@ public sealed partial class DownloadsPage : Page
 
         try
         {
-            return await dialog.ShowAsync() == ContentDialogResult.Primary;
+            return await Core.DialogRunner.ShowAsync(dialog) == ContentDialogResult.Primary;
         }
         catch (Exception ex)
         {
@@ -210,7 +210,7 @@ public sealed partial class DownloadsPage : Page
                 },
                 CloseButtonText = "关闭",
             };
-            await fail.ShowAsync();
+            await Core.DialogRunner.ShowAsync(fail);
         }
     }
 

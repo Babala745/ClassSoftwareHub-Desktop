@@ -340,9 +340,9 @@ public sealed partial class ToolHostPage : Page
     /// <summary>把深浅色注入网页（网页那边只认 <c>document.documentElement.dataset.theme</c>）。</summary>
     private string ThemeScript()
     {
-        var dark = ActualTheme == ElementTheme.Dark
-                   || (ActualTheme == ElementTheme.Default
-                       && Application.Current.RequestedTheme == ApplicationTheme.Dark);
+        // ⚠️ 走 ThemeBrush.IsDark：认的是**应用自己选的主题**，不是系统主题。
+        //    网页的深浅色必须跟应用一致 —— 否则"应用浅色 + 系统深色"时网页会反色。
+        var dark = Services.ThemeBrush.IsDark(this);
 
         return $"document.documentElement.dataset.theme='{(dark ? "dark" : "light")}';";
     }

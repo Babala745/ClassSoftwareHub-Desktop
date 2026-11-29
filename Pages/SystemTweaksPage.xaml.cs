@@ -877,7 +877,7 @@ public sealed partial class SystemTweaksPage : Page
             DefaultButton = ContentDialogButton.Close,
         };
 
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await Core.DialogRunner.ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     private void ShowNotice(string message, InfoBarSeverity severity)

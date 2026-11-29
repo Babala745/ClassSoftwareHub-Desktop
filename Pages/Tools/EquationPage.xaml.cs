@@ -297,24 +297,14 @@ public sealed partial class EquationPage : Page
     private void Copy(Button source)
     {
         if (_lastPlain.Length == 0) return;
+        if (!Core.ClipboardHelper.CopyText(_lastPlain)) return;
 
-        try
+        source.Content = "已复制";
+        _ = DispatcherQueue.TryEnqueue(async () =>
         {
-            var package = new DataPackage();
-            package.SetText(_lastPlain);
-            Clipboard.SetContent(package);
-
-            source.Content = "已复制";
-            _ = DispatcherQueue.TryEnqueue(async () =>
-            {
-                await Task.Delay(1600);
-                source.Content = "复制结果";
-            });
-        }
-        catch (Exception ex)
-        {
-            AppLog.Exception("equation", ex, "复制结果");
-        }
+            await Task.Delay(1600);
+            source.Content = "复制结果";
+        });
     }
 
     // ══════════════════════════════════════════════════════

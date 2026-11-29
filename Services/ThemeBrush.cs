@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using Microsoft.UI.Xaml;
@@ -78,6 +79,41 @@ public static class ThemeBrush
         return Application.Current.RequestedTheme == ApplicationTheme.Dark;
     }
 
+    // ── 画刷缓存（2026-11-29）────────────────────────────────────────────
+    //
+    // ⚠️ 为什么能直接缓存**画刷实例**（而不只是缓存颜色）：
+    //    共享的 SolidColorBrush 一旦被改 Color 就会**串色**。全工程 grep 过 `.Color =`：
+    //    **没有任何一处改过画刷自身的颜色** —— ButtonFeel / FreeViewWindow / FeedbackPage
+    //    那些 GradientStops.Add 全都是各自 new 出来的局部画刷。所以复用是安全的。
+    //
+    // ⚠️ key 里为什么带"是否深色"：外部组件浮窗（ToolPaletteWindow 等）跟主界面可以
+    //    是**两套主题**（见 ThemeHost），同一个 key 在两棵树上颜色不同。
+    //
+    // ⚠️ key 里为什么还带**颜色值**：强调色取的是系统的 SystemAccentColor*，
+    //    用户在 Windows 里换强调色后它会变 —— 带上颜色值就不会冻住旧颜色。
+    //
+    // ⚠️ 只在 UI 线程用：SolidColorBrush 是 XAML 对象（DependencyObject），不能跨线程用。
+    //    取色的地方本来也都在 UI 线程（改 Foreground/Background 必须是 UI 线程）。
+    private static readonly ConcurrentDictionary<(string Key, bool Dark, uint Argb), SolidColorBrush> BrushCache = new();
+
+    /// <summary>兜底用的透明画刷（常量，不用每次 new）。</summary>
+    private static readonly SolidColorBrush TransparentBrush = new(Microsoft.UI.Colors.Transparent);
+
+    /// <summary>
+    /// 缓存上限。正常情况下只有几十项（表里 20 来个 key × 深浅两套）；
+    /// 真正会涨的是"用户反复换系统强调色" —— 带上限兜底。
+    /// </summary>
+    private const int BrushCacheLimit = 512;
+
+    private static SolidColorBrush BrushFor(string key, bool dark, Color color)
+    {
+        var argb = ((uint)color.A << 24) | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B;
+        var brush = BrushCache.GetOrAdd((key, dark, argb), _ => new SolidColorBrush(color));
+
+        if (BrushCache.Count > BrushCacheLimit) BrushCache.Clear();   // 换强调色换太多次时的兜底
+        return brush;
+    }
+
     /// <summary>诊断用：把一次取色的全部依据写进 theme.log（Nick 反馈白字问题时用，定位完可留）。</summary>
     public static void Probe(FrameworkElement? el, string tag)
     {
@@ -120,7 +156,11 @@ public static class ThemeBrush
             case "AccentTextFillColorPrimary": return AccentText(el);
         }
 
-        if (Table.TryGetValue(k, out var p)) return new SolidColorBrush(FromArgb(IsDark(el) ? p.Dark : p.Light));
+        if (Table.TryGetValue(k, out var p))
+        {
+            var dark = IsDark(el);
+            return BrushFor(k, dark, FromArgb(dark ? p.Dark : p.Light));
+        }
 
         // 兜底：应用级查找（变体可能不对，但至少有颜色，总比没有强）
         try
@@ -128,16 +168,26 @@ public static class ThemeBrush
             if (Application.Current.Resources.TryGetValue(key, out var v) && v is Brush b) return b;
         }
         catch { }
-        return new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        return TransparentBrush;
     }
 
     /// <summary>强调色填充（≈ AccentFillColorDefaultBrush）。</summary>
     public static SolidColorBrush Accent(FrameworkElement? el)
-        => new(Ramp(IsDark(el) ? "SystemAccentColorLight2" : "SystemAccentColorDark1") ?? AccentColor());
+    {
+        var dark = IsDark(el);
+        var color = Ramp(dark ? "SystemAccentColorLight2" : "SystemAccentColorDark1") ?? AccentColor();
+        return BrushFor("AccentFillColorDefault", dark, color);
+    }
 
     /// <summary>强调色的**文字**用色（≈ AccentTextFillColorPrimaryBrush）。</summary>
     public static SolidColorBrush AccentText(FrameworkElement? el)
-        => new(Ramp(IsDark(el) ? "SystemAccentColorLight3" : "SystemAccentColorDark2") ?? Ramp("SystemAccentColor") ?? AccentColor());
+    {
+        var dark = IsDark(el);
+        var color = Ramp(dark ? "SystemAccentColorLight3" : "SystemAccentColorDark2")
+                 ?? Ramp("SystemAccentColor")
+                 ?? AccentColor();
+        return BrushFor("AccentTextFillColorPrimary", dark, color);
+    }
 
     /// <summary>系统强调色（读不到色阶时的兜底）。</summary>
     public static Color AccentColor()

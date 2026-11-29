@@ -110,7 +110,7 @@ public static class LicenseDialog
                 }
             };
 
-            var result = await dialog.ShowAsync();
+            var result = await Core.DialogRunner.ShowAsync(dialog);
 
             if (result == ContentDialogResult.Primary)
                 AppLog.Info("license", "用户完成激活");

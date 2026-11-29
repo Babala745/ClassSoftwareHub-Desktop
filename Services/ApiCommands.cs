@@ -297,14 +297,60 @@ public static class ApiCommands
 
     // ── 反射工具（源码更新后仍能工作）────────────────────────
 
+    /// <summary>
+    /// 安全地列出程序集里的所有类型。
+    ///
+    /// <para>⚠️ 为什么不能直接 <c>asm.GetTypes()</c>：那个方法要求**每个**类型都能加载成功，
+    /// 只要程序集里有**一个**类型加载不了（缺依赖、版本对不上、某个可选组件没装），
+    /// 整个调用就抛 <see cref="ReflectionTypeLoadException"/> —— 命令总线直接崩，
+    /// 连"这个命令找不到"这种正常情况都返回不了。</para>
+    ///
+    /// <para>所以这里兜住：能加载的类型照常返回，加载不了的那部分从
+    /// <see cref="ReflectionTypeLoadException.Types"/> 里挑出非 null 的凑合用；
+    /// 实在拿不到就返回空表 —— 少认几个类型，远好过整个总线崩掉。</para>
+    /// </summary>
+    private static IReadOnlyList<Type> SafeGetTypes(Assembly asm)
+    {
+        try
+        {
+            return asm.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            // ex.Types 里加载失败的位是 null，要滤掉
+            var loaded = ex.Types?.Where(x => x is not null).Select(x => x!).ToArray()
+                        ?? Array.Empty<Type>();
+            Core.AppLog.Warn("api",
+                $"枚举 {asm.GetName().Name} 的类型时有 {ex.Types?.Length - loaded.Length} 个加载失败，已跳过");
+            return loaded;
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("api", ex, $"枚举程序集 {asm.GetName().Name} 的类型");
+            return Array.Empty<Type>();
+        }
+    }
+
     private static Type? FindType(string name)
     {
         foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
         {
-            var t = asm.GetType(name);
+            Type? t = null;
+            try
+            {
+                t = asm.GetType(name);
+            }
+            catch (Exception ex)
+            {
+                // 找不到就当没有，别让一次失败的查找把整个命令总线带崩
+                Core.AppLog.Exception("api", ex, $"查找类型 {name}");
+                continue;
+            }
+
             if (t is not null) return t;
+
             // 简名匹配：只给类型名（不含命名空间）
-            t = asm.GetTypes().FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            t = SafeGetTypes(asm).FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (t is not null) return t;
         }
         return null;
@@ -315,7 +361,7 @@ public static class ApiCommands
         // 工具页命名规律：Pages.Tools.*ToolPage / Pages.*Page
         foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
         {
-            var t = asm.GetTypes().FirstOrDefault(x =>
+            var t = SafeGetTypes(asm).FirstOrDefault(x =>
                 x.Name.Equals(id, StringComparison.OrdinalIgnoreCase)
                 || x.Name.Equals(id + "Page", StringComparison.OrdinalIgnoreCase)
                 || x.Name.Equals(id + "ToolPage", StringComparison.OrdinalIgnoreCase));
@@ -333,10 +379,18 @@ public static class ApiCommands
 
     private static IEnumerable<object> FindAllSidebarModules()
     {
-        var t = FindType("ClassSoftwareHub.Desktop.Data.SidebarModules");
-        var all = t?.GetProperty("All", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-        if (all is System.Collections.IEnumerable e) return e.Cast<object>();
-        return Array.Empty<object>();
+        try
+        {
+            var t = FindType("ClassSoftwareHub.Desktop.Data.SidebarModules");
+            var all = t?.GetProperty("All", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            if (all is System.Collections.IEnumerable e) return e.Cast<object>();
+            return Array.Empty<object>();
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("api", ex, "枚举侧边栏模块");
+            return Array.Empty<object>();
+        }
     }
 
     /// <summary>反射取一个属性值（拿不到就返回 null）。</summary>
@@ -345,20 +399,27 @@ public static class ApiCommands
 
     private static IEnumerable<string> FindAllActionIds()
     {
-        var t = FindType("ClassSoftwareHub.Desktop.Data.SidebarModules");
-        var all = t?.GetProperty("All", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
         var ids = new List<string>();
-        if (all is System.Collections.IEnumerable e)
+        try
         {
-            foreach (var m in e)
+            var t = FindType("ClassSoftwareHub.Desktop.Data.SidebarModules");
+            var all = t?.GetProperty("All", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            if (all is System.Collections.IEnumerable e)
             {
-                var kind = Prop(m!, "Kind");
-                if (kind == "action")
+                foreach (var m in e)
                 {
-                    var id = Prop(m!, "Id");
-                    if (!string.IsNullOrEmpty(id)) ids.Add(id);
+                    var kind = Prop(m!, "Kind");
+                    if (kind == "action")
+                    {
+                        var id = Prop(m!, "Id");
+                        if (!string.IsNullOrEmpty(id)) ids.Add(id);
+                    }
                 }
             }
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("api", ex, "枚举动作 ID");
         }
         return ids;
     }

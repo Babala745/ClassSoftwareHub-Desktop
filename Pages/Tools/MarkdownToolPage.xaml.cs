@@ -213,7 +213,7 @@ public sealed partial class MarkdownToolPage : Page
 
         try
         {
-            result = await dialog.ShowAsync();
+            result = await Core.DialogRunner.ShowAsync(dialog);
         }
         catch
         {
@@ -1378,19 +1378,13 @@ public sealed partial class MarkdownToolPage : Page
             return;
         }
 
-        try
+        if (!Core.ClipboardHelper.CopyText(plain))
         {
-            var data = new DataPackage();
-            data.SetText(plain);
-            Clipboard.SetContent(data);
-            Clipboard.Flush();
-            Flash("已复制纯文本。");
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn("markdown", "复制纯文本失败：" + ex.Message);
             Flash("复制失败，请重试。");
+            return;
         }
+
+        Flash("已复制纯文本。");
     }
 
     private async void ExportText_Click(object sender, RoutedEventArgs e)

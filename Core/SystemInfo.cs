@@ -960,12 +960,11 @@ public static class SystemInfo
     }
 
     // ── 数值格式化 ────────────────────────────────────────────
-    private static string Mb(long mb) => mb >= 1024 ? (mb / 1024d).ToString("0.#") + " GB" : mb + " MB";
+    // 统一走 AppLog.Size（全项目唯一实现，2026-11-29 统一）：这里以前自己算，
+    // 到了 TB 级会输出 "1024 GB"，而内存/分页文件/磁盘都可能是 TB 级。
 
-    private static string Size(long bytes)
-    {
-        const double gb = 1024d * 1024d * 1024d;
-        var g = bytes / gb;
-        return g >= 1000 ? (g / 1024d).ToString("0.##") + " TB" : g.ToString("0.#") + " GB";
-    }
+    /// <summary>入参是 MB。</summary>
+    private static string Mb(long mb) => mb >= 1024 ? AppLog.Size(mb * 1024L * 1024) : $"{mb} MB";
+
+    private static string Size(long bytes) => AppLog.Size(bytes);
 }

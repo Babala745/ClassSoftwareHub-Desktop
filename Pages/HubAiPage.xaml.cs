@@ -868,7 +868,7 @@ public sealed partial class HubAiPage : Page
 
     /// <summary>MB 转人话。小于 1 GB 就报 MB，别显示「0.8 GB」这种不直观的数。</summary>
     private static string Size(long mb)
-        => mb >= 1024 ? $"{mb / 1024.0:0.#} GB" : $"{mb} MB";
+        => mb >= 1024 ? AppLog.Size(mb * 1024L * 1024) : $"{mb} MB";
 
     /// <summary>
     /// 渲染本地规则结论（<see cref="MachineDiagnosis"/>）。
@@ -1847,7 +1847,7 @@ public sealed partial class HubAiPage : Page
                     DefaultButton = ContentDialogButton.Close,
                 };
 
-                var result = await dialog.ShowAsync();
+                var result = await Core.DialogRunner.ShowAsync(dialog);
                 tcs.TrySetResult(result == ContentDialogResult.Primary);
             }
             catch (Exception ex)
@@ -2169,19 +2169,10 @@ public sealed partial class HubAiPage : Page
     /// 回答下方的脚注：用的哪个模型、花了多少、以及复制 / 重试。
     /// ⚠️ 模型名要显示出来 —— 用户切过模型后，光看回答分不出是谁答的。
     /// </summary>
-    /// <summary>复制到剪贴板。复制的是**原始 Markdown**，粘到别处还能保住格式。</summary>
+    /// <summary>复制到剪贴板。复制的是**原始 Markdown**，粘到别处还能保住格式。失败不抛（剪贴板被别的程序占着是常事），只记日志。</summary>
     private static void CopyText(string text)
     {
-        try
-        {
-            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(text);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        }
-        catch (Exception ex)
-        {
-            AppLog.Exception("hubai", ex, "复制回答");
-        }
+        Core.ClipboardHelper.CopyText(text);
     }
 
     private void RetryLast()

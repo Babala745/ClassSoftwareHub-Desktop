@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Services;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -303,13 +304,7 @@ public sealed partial class QrCodeToolPage : Page
         }
     }
 
-    private static string FormatSize(long bytes)
-    {
-        if (bytes < 1024) return bytes + " B";
-        if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.0") + " KB";
-        if (bytes < 1024L * 1024 * 1024) return (bytes / 1024.0 / 1024.0).ToString("0.0") + " MB";
-        return (bytes / 1024.0 / 1024.0 / 1024.0).ToString("0.0") + " GB";
-    }
+    private static string FormatSize(long bytes) => AppLog.Size(bytes);
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
@@ -340,11 +335,9 @@ public sealed partial class QrCodeToolPage : Page
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
         if (_payload.Length == 0) return;
-        var data = new DataPackage();
-        data.SetText(_payload);
-        Clipboard.SetContent(data);
-        Clipboard.Flush();
-        StatusText.Text = "内容已复制到剪贴板。";
+        StatusText.Text = Core.ClipboardHelper.CopyText(_payload)
+            ? "内容已复制到剪贴板。"
+            : "复制失败：剪贴板被其它程序占着";
     }
 
     private static string FriendlyError(Exception ex)

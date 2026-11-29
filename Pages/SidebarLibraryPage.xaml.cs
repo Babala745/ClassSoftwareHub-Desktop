@@ -335,8 +335,9 @@ public sealed partial class SidebarLibraryPage : Page
         }
     }
 
-    private bool Dark => ActualTheme == ElementTheme.Dark
-        || (ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark);
+    // ⚠️ 走 ThemeBrush.IsDark：它认的是**应用自己选的主题**，不是系统主题。
+    //    直接读 Application.Current.RequestedTheme 的话，"应用浅色 + 系统深色"时这里会算成深色。
+    private bool Dark => Services.ThemeBrush.IsDark(this);
 
     private static Color AccentColor() =>
         new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Accent);

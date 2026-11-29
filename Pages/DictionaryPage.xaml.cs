@@ -351,18 +351,10 @@ public sealed partial class DictionaryPage : Page
     {
         if (text.Length == 0) return;
 
-        try
-        {
-            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(text);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-
+        if (Core.ClipboardHelper.CopyText(text))
             ShowNote(bar, message, InfoBarSeverity.Success);
-        }
-        catch (Exception ex)
-        {
-            ShowNote(bar, "复制失败：" + ex.Message, InfoBarSeverity.Error);
-        }
+        else
+            ShowNote(bar, "复制失败：剪贴板被其它程序占着", InfoBarSeverity.Error);
     }
 
     private void Remember(string word)

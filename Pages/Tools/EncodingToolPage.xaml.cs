@@ -416,14 +416,14 @@ public sealed partial class EncodingToolPage : Page
     private void Copy(string? text, string what)
     {
         if (string.IsNullOrEmpty(text) || text == EmptyMark || text.StartsWith("计算中")) return;
-        try
+
+        if (!Core.ClipboardHelper.CopyText(text))
         {
-            var dp = new DataPackage();
-            dp.SetText(text);
-            Clipboard.SetContent(dp);
-            StatusText.Text = $"已复制{what}";
-            Toast.Text = $"已复制{what}";
+            StatusText.Text = "复制失败";
+            return;
         }
-        catch { StatusText.Text = "复制失败"; }
+
+        StatusText.Text = $"已复制{what}";
+        Toast.Text = $"已复制{what}";
     }
 }

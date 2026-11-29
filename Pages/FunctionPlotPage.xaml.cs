@@ -1137,7 +1137,7 @@ public sealed partial class FunctionPlotPage : Page
             Content = BuildBasis(),
         };
 
-        await dialog.ShowAsync();
+        await Core.DialogRunner.ShowAsync(dialog);
     }
 
     private static UIElement BuildBasis()
@@ -1196,7 +1196,7 @@ public sealed partial class FunctionPlotPage : Page
             Content = BuildAbout(),
         };
 
-        await dialog.ShowAsync();
+        await Core.DialogRunner.ShowAsync(dialog);
     }
 
     private static UIElement BuildAbout()

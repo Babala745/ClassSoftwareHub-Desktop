@@ -227,21 +227,44 @@ public static class IconPalette
     /// 把主色做成页头色带：**竖直**由上到下淡出（照 Microsoft Store 的做法）。
     /// ⛔ 别做成斜向 —— 斜着渐变会在左上角堆出一块浓色，看着像贴了张图。
     /// 最下一档 alpha 落到 0：色带下缘**没有可见的边**，直接化进页面底色。
+    ///
+    /// ⚠️ 2026-11-29：按颜色**缓存**了画刷（原来每次都 new 一个 LinearGradientBrush + 3 个 GradientStop）。
+    ///    共享是安全的 —— 全工程 grep 过：拿到这个画刷的地方**只往 Background 上赋**，
+    ///    没有任何一处改过它的 GradientStops 或 Color。
     /// </summary>
     public static LinearGradientBrush Gradient(Color color)
     {
-        var brush = new LinearGradientBrush
+        lock (GradientGate)
         {
-            StartPoint = new Windows.Foundation.Point(0.5, 0),
-            EndPoint = new Windows.Foundation.Point(0.5, 1),
-        };
+            if (GradientCache.TryGetValue(color, out var cached)) return cached;
 
-        brush.GradientStops.Add(new GradientStop { Color = WithAlpha(color, 0xB4), Offset = 0 });
-        brush.GradientStops.Add(new GradientStop { Color = WithAlpha(color, 0x66), Offset = 0.52 });
-        brush.GradientStops.Add(new GradientStop { Color = WithAlpha(color, 0x00), Offset = 1 });
+            var brush = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0.5, 0),
+                EndPoint = new Windows.Foundation.Point(0.5, 1),
+            };
 
-        return brush;
+            brush.GradientStops.Add(new GradientStop { Color = WithAlpha(color, 0xB4), Offset = 0 });
+            brush.GradientStops.Add(new GradientStop { Color = WithAlpha(color, 0x66), Offset = 0.52 });
+            brush.GradientStops.Add(new GradientStop { Color = WithAlpha(color, 0x00), Offset = 1 });
+
+            // 颜色来自图标分析，理论上**无上限**（每个软件一种）→ 必须封顶，否则又是内存泄漏。
+            while (GradientCache.Count >= GradientCacheLimit && GradientOrder.Count > 0)
+            {
+                var oldest = GradientOrder.Dequeue();
+                GradientCache.Remove(oldest);
+            }
+
+            GradientCache[color] = brush;
+            GradientOrder.Enqueue(color);
+            return brush;
+        }
     }
+
+    private static readonly object GradientGate = new();
+    private static readonly Dictionary<Color, LinearGradientBrush> GradientCache = new();
+    private static readonly Queue<Color> GradientOrder = new();
+    private const int GradientCacheLimit = 128;
 
     private static Color WithAlpha(Color c, byte alpha) => Color.FromArgb(alpha, c.R, c.G, c.B);
 

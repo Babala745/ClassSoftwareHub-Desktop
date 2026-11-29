@@ -501,7 +501,7 @@ public sealed partial class LogViewerPage : Page
             DefaultButton = ContentDialogButton.Close,
         };
 
-        _ = dialog.ShowAsync();
+        _ = Core.DialogRunner.ShowAsync(dialog);
     }
 
     private void Say(string message) => StatusText.Text = message;
@@ -594,18 +594,9 @@ public sealed partial class LogViewerPage : Page
 
     private void CopyEntries(IReadOnlyList<LogEntry> entries, string done)
     {
-        try
-        {
-            var dp = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
-            dp.SetText(LogReader.ToText(entries));
-            Clipboard.SetContent(dp);
-            Clipboard.Flush();      // 不加这句，应用一退出剪贴板里就空了
-            Say(done);
-        }
-        catch (Exception ex)
-        {
-            Say("复制失败：" + ex.Message);
-        }
+        Say(Core.ClipboardHelper.CopyText(LogReader.ToText(entries))
+            ? done
+            : "复制失败：剪贴板被其它程序占着");
     }
 
     /// <summary>

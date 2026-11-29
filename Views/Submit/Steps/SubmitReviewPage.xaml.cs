@@ -348,17 +348,9 @@ public sealed partial class SubmitReviewPage : Page
         var file = BuildSubmissionFile();
         if (file is null) { Toast.Text = "无可复制的内容"; return; }
 
-        try
-        {
-            var package = new DataPackage();
-            package.SetText(file.Value.Text);
-            Clipboard.SetContent(package);
-            Toast.Text = "已复制提交 JSON";
-        }
-        catch (Exception ex)
-        {
-            Toast.Text = "复制失败：" + ex.Message;
-        }
+        Toast.Text = Core.ClipboardHelper.CopyText(file.Value.Text)
+            ? "已复制提交 JSON"
+            : "复制失败：剪贴板被其它程序占着";
     }
 
     private async void OpenGithubSubmit_Click(object sender, RoutedEventArgs e)

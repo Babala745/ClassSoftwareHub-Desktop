@@ -276,6 +276,111 @@ function checkMarkdownBody(info, files) {
         `链接指向的文章不存在：csh://article/${target}`);
     }
   }
+
+  // ── csh://page/ 与 csh://tool/ ───────────────────────────────────
+  // 这两类标识指向**应用里的页面与工具**，清单手抄在「in-app-links」那篇里。
+  // 手抄的必然会对不上：加了页面/工具忘了同步 → 文档里的链接点了没反应。
+  // 所以这里从代码里把"真实存在的标识"抠出来，跟正文里用到的标识对账。
+  const known = knownAppIds();
+  const pageLinkPattern = /csh:\/\/page\/([^)\s"'<>`]+)/g;
+  for (const match of text.matchAll(pageLinkPattern)) {
+    let target = match[1];
+    try { target = decodeURIComponent(target); } catch { /* 保持原样 */ }
+    // ⚠️ 工具也能用 csh://page/<工具id> 打开（两种写法等价，见 in-app-links 那篇），
+    //    所以工具 id 在这里也算"存在"。
+    if (!known.pages.has(target) && !known.tools.has(target)) {
+      warn(relativeToDocs(`${info.id}/${info.content.rel}`),
+        `链接指向的页面不存在：csh://page/${target}`);
+    }
+  }
+  const toolLinkPattern = /csh:\/\/tool\/([^)\s"'<>`]+)/g;
+  for (const match of text.matchAll(toolLinkPattern)) {
+    let target = match[1];
+    try { target = decodeURIComponent(target); } catch { /* 保持原样 */ }
+    if (!known.tools.has(target)) {
+      warn(relativeToDocs(`${info.id}/${info.content.rel}`),
+        `链接指向的工具不存在：csh://tool/${target}`);
+    }
+  }
+}
+
+// ── 代码里的真实标识 ────────────────────────────────────────────────
+// 页面：Pages/ShellPage.xaml.cs 的 PageRoutes / ToolGroupRoutes 两张表
+// 工具：Data/ToolDef.cs 的 ToolCatalog
+// ⛔ 这是**正则抠文本**，不是编译期事实 —— 改了表结构的写法，这里要跟着改。
+//    但它只在 CI/本地校验里跑，解析不出来宁可少查一项，也不能把校验搞崩。
+function knownAppIds() {
+  const pages = new Set();
+  const tools = new Set();
+
+  const shellPath = join(repoRoot, 'Pages', 'ShellPage.xaml.cs');
+  const toolPath = join(repoRoot, 'Data', 'ToolDef.cs');
+
+  try {
+    const shell = readFileSync(shellPath, 'utf8');
+    for (const block of ['PageRoutes', 'ToolGroupRoutes']) {
+      const start = shell.indexOf(block);
+      if (start < 0) continue;
+      const end = shell.indexOf('};', start);
+      const slice = shell.slice(start, end < 0 ? undefined : end);
+      for (const match of slice.matchAll(/\["([a-z0-9][a-z0-9-]*)"\]\s*=/g)) {
+        pages.add(match[1]);
+      }
+    }
+  } catch { /* 读不到就少查页面这一项 */ }
+
+  try {
+    const def = readFileSync(toolPath, 'utf8');
+    for (const match of def.matchAll(/\bId\s*=\s*"([a-z0-9][a-z0-9-]*)"/g)) {
+      tools.add(match[1]);
+    }
+  } catch { /* 读不到就少查工具这一项 */ }
+
+  return { pages, tools };
+}
+
+// ── 「in-app-links」那篇的清单 vs 代码 ───────────────────────────────
+// 手抄的清单会漏：加了工具没写进文档，投稿的人就找不到入口。
+function checkLinkCatalog(info) {
+  if (info.id !== 'in-app-links') return;
+
+  let text;
+  try {
+    text = readFileSync(info.content.full, 'utf8');
+  } catch {
+    return;
+  }
+
+  const known = knownAppIds();
+
+  const toolSection = text.split('## 工具一览')[1]?.split('##')[0] ?? '';
+  const listedTools = new Set(
+    [...toolSection.matchAll(/^\|\s*`([a-z0-9][a-z0-9-]*)`\s*\|/gm)].map((m) => m[1]),
+  );
+  for (const id of known.tools) {
+    if (!listedTools.has(id)) {
+      warn(relativeToDocs(`${info.id}/${info.content.rel}`),
+        `工具「${id}」已加进程序，但清单里没写（新增工具要同步这张表）`);
+    }
+  }
+  for (const id of listedTools) {
+    if (!known.tools.has(id)) {
+      warn(relativeToDocs(`${info.id}/${info.content.rel}`),
+        `清单里的工具「${id}」在程序里不存在`);
+    }
+  }
+
+  const pageSection = text.split('## 页面一览')[1]?.split('##')[0] ?? '';
+  const listedPages = new Set(
+    [...pageSection.matchAll(/^\|\s*`([a-z0-9][a-z0-9-]*)`\s*\|/gm)].map((m) => m[1]),
+  );
+  for (const id of listedPages) {
+    // 工具 id 也能用 csh://page/<id> 打开，所以工具不算"不存在"
+    if (!known.pages.has(id) && !known.tools.has(id)) {
+      warn(relativeToDocs(`${info.id}/${info.content.rel}`),
+        `清单里的页面「${id}」在程序里不存在`);
+    }
+  }
 }
 
 function main() {
@@ -330,6 +435,7 @@ function main() {
     }
 
     checkMarkdownBody(info, info.files);
+    checkLinkCatalog(info);
   }
 
   for (const item of warnings) report('warning', item);

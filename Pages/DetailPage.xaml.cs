@@ -127,25 +127,10 @@ public sealed partial class DetailPage : Page
             await SaveQrAsync(qr);
         };
 
-        await dialog.ShowAsync();
+        await Core.DialogRunner.ShowAsync(dialog);
     }
 
-    private bool CopyShareLink()
-    {
-        try
-        {
-            var data = new DataPackage();
-            data.SetText(_shareLink);
-            Clipboard.SetContent(data);
-            Clipboard.Flush();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn("detail", "复制分享链接失败：" + ex.Message);
-            return false;
-        }
-    }
+    private bool CopyShareLink() => Core.ClipboardHelper.CopyText(_shareLink);
 
     private async Task SaveQrAsync(Services.QrRenderResult qr)
     {
@@ -508,6 +493,7 @@ public sealed partial class DetailPage : Page
         try
         {
             var path = Services.EmbeddedAssets.ExtractToCache("StoreLogo.png", "store-logo.png");
+            if (string.IsNullOrEmpty(path)) return null;
             return new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path));
         }
         catch (Exception ex)
@@ -657,7 +643,7 @@ public sealed partial class DetailPage : Page
             DefaultButton = ContentDialogButton.Primary,
         };
 
-        switch (await dialog.ShowAsync())
+        switch (await Core.DialogRunner.ShowAsync(dialog))
         {
             case ContentDialogResult.Primary:
                 App.MainWindow?.OpenStore(_storeUrl);
@@ -719,16 +705,7 @@ public sealed partial class DetailPage : Page
     {
         if (sender is not Button b || b.Tag is not string hash || hash.Length == 0) return;
 
-        try
-        {
-            var package = new DataPackage();
-            package.SetText(hash);
-            Clipboard.SetContent(package);
-        }
-        catch
-        {
-            return; 
-        }
+        if (!Core.ClipboardHelper.CopyText(hash)) return;
 
         b.Content = App.Content.Ui.T("detail.hash-copied", "已复制");
         _lastCopyButton = b;

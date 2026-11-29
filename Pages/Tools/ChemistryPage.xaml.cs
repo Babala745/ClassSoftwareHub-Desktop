@@ -409,22 +409,13 @@ public sealed partial class ChemistryPage : Page
 
     private void Copy(string text, Button source)
     {
-        try
-        {
-            var package = new DataPackage();
-            package.SetText(text);
-            Clipboard.SetContent(package);
+        if (!Core.ClipboardHelper.CopyText(text)) return;
 
-            source.Content = "已复制";
-            _ = DispatcherQueue.TryEnqueue(async () =>
-            {
-                await System.Threading.Tasks.Task.Delay(1600);
-                source.Content = "复制方程式";
-            });
-        }
-        catch (Exception ex)
+        source.Content = "已复制";
+        _ = DispatcherQueue.TryEnqueue(async () =>
         {
-            AppLog.Exception("chem", ex, "复制方程式");
-        }
+            await System.Threading.Tasks.Task.Delay(1600);
+            source.Content = "复制方程式";
+        });
     }
 }
