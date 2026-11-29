@@ -399,7 +399,7 @@ public sealed partial class LogViewerPage : Page
         get
         {
             if (_listScroll is not null) return _listScroll;
-            _listScroll = FindDescendantScrollViewer(LogList);
+            _listScroll = LogList.FindDescendant<ScrollViewer>();
             if (_listScroll is not null)
             {
                 // ⚠️ WinUI 的 ViewChanged 参数上没有偏移属性，要从 ScrollViewer 本身读。
@@ -415,22 +415,6 @@ public sealed partial class LogViewerPage : Page
         }
     }
 
-    private static ScrollViewer? FindDescendantScrollViewer(DependencyObject? node)
-    {
-        while (node is not null)
-        {
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++)
-            {
-                var child = VisualTreeHelper.GetChild(node, i);
-                if (child is ScrollViewer sv) return sv;
-                var deep = FindDescendantScrollViewer(child);
-                if (deep is not null) return deep;
-            }
-            return null;
-        }
-        return null;
-    }
 
     // ── 主题画刷查表（SystemFillColor* 按项取不到，§D-3） ─────
 

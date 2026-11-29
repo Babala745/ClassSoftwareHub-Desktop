@@ -41,24 +41,13 @@ public static class ChemicalFavorites
     /// <summary>读清单；没存过 / 读坏了都退回默认值。</summary>
     public static (List<string> Substances, List<string> Ions) Load()
     {
-        try
+        var payload = Core.JsonStore.Load("chemical-favorites.json", () => new Payload());
+        if (payload is not null)
         {
-            if (File.Exists(FilePath))
-            {
-                var json = File.ReadAllText(FilePath);
-                var payload = JsonSerializer.Deserialize<Payload>(json);
-                if (payload is not null)
-                {
-                    var substances = Clean(payload.Substances);
-                    var ions = Clean(payload.Ions);
-                    if (substances.Count > 0 || ions.Count > 0)
-                        return (substances, ions);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Core.AppLog.Exception("chem", ex, "读取常用物质清单");
+            var substances = Clean(payload.Substances);
+            var ions = Clean(payload.Ions);
+            if (substances.Count > 0 || ions.Count > 0)
+                return (substances, ions);
         }
 
         return (DefaultSubstances.ToList(), DefaultIons.ToList());
@@ -66,25 +55,12 @@ public static class ChemicalFavorites
 
     public static void Save(IEnumerable<string> substances, IEnumerable<string> ions)
     {
-        try
+        var payload = new Payload
         {
-            var payload = new Payload
-            {
-                Substances = Clean(substances),
-                Ions = Clean(ions),
-            };
-
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(payload, new JsonSerializerOptions
-            {
-                WriteIndented = true,
-                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            }));
-        }
-        catch (Exception ex)
-        {
-            Core.AppLog.Exception("chem", ex, "保存常用物质清单");
-        }
+            Substances = Clean(substances),
+            Ions = Clean(ions),
+        };
+        Core.JsonStore.Save("chemical-favorites.json", payload);
     }
 
     /// <summary>去空行、去重、限制数量（太多会挤爆面板）。</summary>

@@ -904,6 +904,34 @@ public sealed partial class ToolSidebarWindow : Window
 
     
 
+    // ── 程序化控制入口（本地 API / 自动化用）─────────────────
+    /// <summary>程序化展开侧边栏（无障碍 / 自动化）。</summary>
+    public static void ExpandForAutomation()
+    {
+        try { foreach (var w in SyncInstances()) w.Expand(); }
+        catch (Exception ex) { Core.AppLog.Exception("sidebar", ex, "程序化展开侧边栏"); }
+    }
+
+    /// <summary>程序化收起侧边栏（无障碍 / 自动化）。</summary>
+    public static void CollapseForAutomation()
+    {
+        try { foreach (var w in SyncInstances()) w.Collapse(); }
+        catch (Exception ex) { Core.AppLog.Exception("sidebar", ex, "程序化收起侧边栏"); }
+    }
+
+    /// <summary>程序化切换展开/收起（无障碍 / 自动化）。</summary>
+    public static void ToggleForAutomation()
+    {
+        try { foreach (var w in SyncInstances()) w.ToggleExpanded(); }
+        catch (Exception ex) { Core.AppLog.Exception("sidebar", ex, "程序化切换侧边栏"); }
+    }
+
+    private void ToggleExpanded()
+    {
+        if (_expanded) Collapse();
+        else Expand();
+    }
+
     private void Expand()
     {
         StopSlide();                                      
@@ -931,6 +959,9 @@ public sealed partial class ToolSidebarWindow : Window
 
     private void Collapse(bool animate = true)
     {
+        // ⚠️ 收起时把浮层一并收掉：锚点按钮在展开面板里，面板一藏浮层就成了孤儿。
+        CloseSidebarFlyouts();
+
         StopSlide();                                      
         _idle.Stop();
 
@@ -2079,6 +2110,17 @@ public sealed partial class ToolSidebarWindow : Window
             Log("确认面板弹出失败: " + ex.Message);
             SuppressAutoCollapse = false;            
         }
+    }
+
+    /// <summary>
+    /// 收起边条时把浮层全部收掉（锚点按钮在展开面板里，面板一藏浮层就成了孤儿）。
+    /// ⚠️ 确认面板放最后：其它浮层关闭时会检查"确认面板是否已接管"。
+    /// </summary>
+    private void CloseSidebarFlyouts()
+    {
+        try { HidePptTouchFlyout(); } catch { }
+        try { HideSecurityFlyout(); } catch { }
+        try { HideConfirmFlyout(); } catch { }
     }
 
     private void HideConfirmFlyout()

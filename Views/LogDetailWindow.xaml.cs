@@ -517,7 +517,7 @@ public sealed partial class LogDetailWindow : Window
         get
         {
             if (_listScroll is not null) return _listScroll;
-            _listScroll = FindDescendantScrollViewer(LogList);
+            _listScroll = LogList.FindDescendant<ScrollViewer>();
             if (_listScroll is not null)
             {
                 _listScroll.ViewChanged += (_, e) =>
@@ -530,22 +530,6 @@ public sealed partial class LogDetailWindow : Window
         }
     }
 
-    private static ScrollViewer? FindDescendantScrollViewer(DependencyObject? node)
-    {
-        while (node is not null)
-        {
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++)
-            {
-                var child = VisualTreeHelper.GetChild(node, i);
-                if (child is ScrollViewer sv) return sv;
-                var deep = FindDescendantScrollViewer(child);
-                if (deep is not null) return deep;
-            }
-            return null;
-        }
-        return null;
-    }
 
     private void LogList_ContainerContentChanging(object sender, ContainerContentChangingEventArgs args)
     {

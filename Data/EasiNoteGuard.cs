@@ -283,16 +283,7 @@ public sealed class EasiNoteGuardConfig
 
     public static EasiNoteGuardConfig Load()
     {
-        var cfg = new EasiNoteGuardConfig();
-        try
-        {
-            if (File.Exists(StorePath))
-                cfg = JsonSerializer.Deserialize<EasiNoteGuardConfig>(File.ReadAllText(StorePath))
-                      ?? new EasiNoteGuardConfig();
-        }
-        catch { /* 存档坏了就用默认值 */ }
-
-        cfg.Times ??= new List<string>();
+        var cfg = Core.JsonStore.Load("easinote-guard.json", () => new EasiNoteGuardConfig());cfg.Times ??= new List<string>();
         // 手改过的 json 里可能有空串 / 乱格式 —— 过滤掉，免得 Tick 里白比对
         cfg.Times.RemoveAll(t => !IsValidTime(t));
         return cfg;
@@ -300,12 +291,7 @@ public sealed class EasiNoteGuardConfig
 
     public void Save()
     {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
-            File.WriteAllText(StorePath, JsonSerializer.Serialize(this));
-        }
-        catch { /* 存不上不影响使用 */ }
+        Core.JsonStore.Save("easinote-guard.json", this);
     }
 
     /// <summary>"HH:mm" 且真的解析得出来（挡掉 "25:99" 这种）。</summary>

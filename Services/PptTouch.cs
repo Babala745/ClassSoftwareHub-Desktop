@@ -40,29 +40,11 @@ public sealed class PptTouchConfig
     public List<string> MenuExtras { get; set; } = new();
 
     public static PptTouchConfig Load()
-    {
-        try
-        {
-            if (File.Exists(StorePath))
-                return JsonSerializer.Deserialize<PptTouchConfig>(File.ReadAllText(StorePath))
-                       ?? new PptTouchConfig();
-        }
-        catch { /* 存档损坏就退回默认值 */ }
-
-        return new PptTouchConfig();
-    }
+        => Core.JsonStore.Load("ppt-touch.json", () => new PptTouchConfig());
 
     public void Save()
     {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
-            File.WriteAllText(StorePath, JsonSerializer.Serialize(this));
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warning("ppttouch", "保存设置失败：" + ex.Message);
-        }
+        Core.JsonStore.Save("ppt-touch.json", this);
     }
 }
 

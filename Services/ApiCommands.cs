@@ -1,0 +1,449 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+
+namespace ClassSoftwareHub.Desktop.Services;
+
+/// <summary>一条命令的执行结果。</summary>
+public sealed class ApiResult
+{
+    public bool Ok { get; init; }
+    public string? Message { get; init; }
+    public object? Data { get; init; }
+}
+
+/// <summary>
+/// API 命令总线：软件能做的每一件事，这里都挂一个名字。
+///
+/// <para>设计要点：<b>动作类的调用全部走反射</b>，这样软件更新后即便某些类型改名/搬家，
+/// 命令表依然能自动发现可用目标，不会整片编译失败 —— 只是那个动作暂时不可用而已。</para>
+/// </summary>
+public static class ApiCommands
+{
+    /// <summary>命令表：名字 → 处理函数。</summary>
+    private static readonly Dictionary<string, Func<Dictionary<string, string>, ApiResult>> Commands =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    static ApiCommands()
+    {
+        // ── 基础 ──
+        Register("ping", _ => Ok("pong"));
+        Register("version", _ => Ok(new
+        {
+            app = Core.ShellConfig.AppName,
+            version = Core.ShellConfig.ShellVersion,
+            display = Core.ShellConfig.DisplayVersion,
+            channel = Core.ShellConfig.DefaultUpdateChannel,
+            pid = Environment.ProcessId,
+        }));
+        Register("status", _ => Ok(new
+        {
+            api = LocalApiServer.IsRunning,
+            sidebarVisible = Views.ToolSidebarWindow.IsSidebarVisible,
+            sidebarEdge = Views.ToolSidebarWindow.CurrentEdge,
+            mainWindow = App.MainWindow is not null,
+            installed = App.Settings.Current is not null,
+        }));
+
+        // ── 主窗口 ──
+        Register("show-window", _ => RunOnUi(() =>
+        {
+            App.MainWindow?.ShowFromTray();
+            return Ok("主窗口已叫出");
+        }));
+        Register("open-settings", a => RunOnUi(() =>
+        {
+            var section = Arg(a, "section");
+            var page = Arg(a, "page");
+            if (!string.IsNullOrWhiteSpace(page))
+            {
+                var t = FindType(page);
+                if (t is null) return Fail($"找不到页面类型：{page}");
+                App.MainWindow?.OpenToolSettings(t);
+                return Ok($"已打开设置页 {page}");
+            }
+            App.MainWindow?.ShowFromTray();
+            App.MainWindow?.Shell?.NavigateToSettings(section);
+            return Ok($"已打开设置{section}");
+        }));
+        Register("navigate", a => RunOnUi(() =>
+        {
+            var tag = Arg(a, "tag");
+            if (string.IsNullOrWhiteSpace(tag)) return Fail("缺少 tag");
+            var win = App.MainWindow;
+            if (win is null) return Fail("主窗口还不存在");
+            var shell = win.Shell;
+            if (shell is null) return Fail("主窗口外壳还不存在");
+            win.ShowFromTray();
+            shell.NavigateTo(tag);
+            return Ok($"已导航到 {tag}");
+        }));
+        Register("open-tool", a => RunOnUi(() =>
+        {
+            var id = Arg(a, "id");
+            if (string.IsNullOrWhiteSpace(id)) return Fail("缺少 id");
+            var t = FindToolType(id);
+            if (t is null) return Fail($"找不到工具：{id}");
+            App.MainWindow?.OpenToolSettings(t);
+            return Ok($"已打开工具 {id}");
+        }));
+        Register("palette", a => RunOnUi(() =>
+        {
+            Views.ToolPaletteWindow.ShowTool(Arg(a, "tool"));
+            return Ok("已打开工具面板");
+        }));
+        Register("open-external", a => RunOnUi(() =>
+        {
+            var url = Arg(a, "url");
+            if (string.IsNullOrWhiteSpace(url)) return Fail("缺少 url");
+            App.MainWindow?.OpenExternal(url);
+            return Ok($"已打开 {url}");
+        }));
+
+        // ── 右侧边条 ──
+        Register("sidebar-expand", _ => RunOnUi(() =>
+        {
+            Views.ToolSidebarWindow.ExpandForAutomation();
+            return Ok("边条已展开");
+        }));
+        Register("sidebar-collapse", _ => RunOnUi(() =>
+        {
+            Views.ToolSidebarWindow.CollapseForAutomation();
+            return Ok("边条已收起");
+        }));
+        Register("sidebar-toggle", _ => RunOnUi(() =>
+        {
+            Views.ToolSidebarWindow.ToggleForAutomation();
+            return Ok("边条状态已切换");
+        }));
+        Register("sidebar-show", _ => RunOnUi(() =>
+        {
+            Views.ToolSidebarWindow.ShowSidebar();
+            return Ok("边条已显示");
+        }));
+        Register("sidebar-hide", _ => RunOnUi(() =>
+        {
+            Views.ToolSidebarWindow.HideSidebar();
+            return Ok("边条已隐藏");
+        }));
+        Register("sidebar-modules", _ => RunOnUi(() =>
+        {
+            Views.ToolSidebarWindow.ApplyModules();
+            return Ok("边条模块已重建");
+        }));
+        Register("sidebar-notify", a => RunOnUi(() =>
+        {
+            var title = Arg(a, "title") ?? "通知";
+            var body = Arg(a, "body") ?? "";
+            // 作者版边条没有 NotifyAll；用系统通知 + 日志代替。
+            ShowSystemNotification(title, body);
+            Core.AppLog.Info("api", $"边条通知：{title} / {body}");
+            return Ok("已发出通知");
+        }));
+
+        // ── 模块与动作（反射调用，源码变动后依然能发现）──
+        Register("module", a => RunOnUi(() =>
+        {
+            var id = Arg(a, "id");
+            if (string.IsNullOrWhiteSpace(id)) return Fail("缺少 id");
+            var m = FindSidebarModule(id);
+            if (m is null) return Fail($"找不到模块：{id}");
+            InvokeSidebarModule(m);
+            return Ok($"已触发模块 {id}");
+        }));
+        Register("action", a => RunOnUi(() =>
+        {
+            var id = Arg(a, "id");
+            if (string.IsNullOrWhiteSpace(id)) return Fail("缺少 id");
+            var hint = TeachingActions.Run(id);
+            string? hintText = hint is { Length: > 0 } ? hint : null;
+            return Ok(new { id, hint = hintText });
+        }));
+        Register("list-modules", _ => Ok(
+            FindAllSidebarModules().Select(m => new
+            {
+                id = Prop(m, "Id"),
+                name = Prop(m, "ShortName"),
+                kind = Prop(m, "Kind"),
+            }).ToArray()));
+        Register("list-actions", _ => Ok(
+            FindAllActionIds().ToArray()));
+
+        // ── 设置读写 ──
+        Register("get-settings", _ => Ok(ReadSettings()));
+        Register("set-setting", a => RunOnUi(() =>
+        {
+            var key = Arg(a, "key");
+            var value = Arg(a, "value");
+            if (string.IsNullOrWhiteSpace(key)) return Fail("缺少 key");
+            if (!TrySetSetting(key, value!, out var err)) return Fail(err!);
+            App.Settings.Save();
+            return Ok(new { key, value });
+        }));
+
+        // ── 通知与杂项 ──
+        Register("notify", a => RunOnUi(() =>
+        {
+            var title = Arg(a, "title") ?? "ClassSoftwareHub";
+            var body = Arg(a, "body") ?? "";
+            ShowSystemNotification(title, body);
+            Core.AppLog.Info("api", $"通知：{title} / {body}");
+            return Ok("已弹通知");
+        }));
+        Register("log", a =>
+        {
+            var msg = Arg(a, "message") ?? "";
+            Core.AppLog.Info("api", msg);
+            return Ok("已记日志");
+        });
+    }
+
+    // ── 注册与调用 ────────────────────────────────────────────
+
+    private static void Register(string name, Func<Dictionary<string, string>, ApiResult> handler)
+        => Commands[name] = handler;
+
+    /// <summary>列出所有命令（给 /api/capabilities 用）。</summary>
+    public static object[] Describe() => Commands.Keys.OrderBy(k => k).ToArray();
+
+    /// <summary>执行一条命令。</summary>
+    public static Task<ApiResult> InvokeAsync(string cmd, Dictionary<string, string> args)
+    {
+        try
+        {
+            if (!Commands.TryGetValue(cmd, out var handler))
+                return Task.FromResult(Fail($"未知命令：{cmd}（用 /api/capabilities 看清单）"));
+
+            return Task.FromResult(handler(args));
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("api", ex, "执行命令 " + cmd);
+            return Task.FromResult(Fail(ex.Message));
+        }
+    }
+
+    /// <summary>发一条 Windows 系统通知（失败不抛，只是没弹出来）。</summary>
+    private static void ShowSystemNotification(string title, string body)
+    {
+        try
+        {
+            var manager = Microsoft.Windows.AppNotifications.AppNotificationManager.Default;
+            manager.Register();
+            var note = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder()
+                .AddText(title)
+                .AddText(body)
+                .BuildNotification();
+            manager.Show(note);
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Warn("api", "发系统通知失败：" + ex.Message);
+        }
+    }
+
+    private static ApiResult Ok(object? data = null) => new() { Ok = true, Data = data };
+    private static ApiResult Fail(string msg) => new() { Ok = false, Message = msg };
+
+    private static string? Arg(Dictionary<string, string> a, string key)
+        => a.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;
+
+    // ── UI 线程调度 ──────────────────────────────────────────
+
+    /// <summary>UI 线程执行。WinUI 的控件只能在 UI 线程碰。</summary>
+    private static ApiResult RunOnUi(Func<ApiResult> action)
+    {
+        try
+        {
+            // ⛔ 必须拿主窗口的 DispatcherQueue：GetForCurrentThread() 在后台线程恒为 null，
+            //    拿不到就等于"在后台线程直接碰 UI 元素" → 跨线程异常 → 调用方只看到 400。
+            var q = App.MainWindow?.DispatcherQueue;
+            if (q is null)
+            {
+                Core.AppLog.Warn("api", "拿不到主窗口的 DispatcherQueue，命令直接执行（可能跨线程失败）");
+                return action();
+            }
+
+            // 已经就在 UI 线程上就别绕一圈（绕了会死锁）。
+            if (q.HasThreadAccess) return action();
+
+            var tcs = new TaskCompletionSource<ApiResult>();
+            if (!q.TryEnqueue(() =>
+            {
+                try { tcs.SetResult(action()); }
+                catch (Exception ex) { tcs.SetResult(Fail(ex.Message)); }
+            }))
+            {
+                return Fail("无法投递到 UI 线程");
+            }
+
+            // 超时保护：UI 卡住时别把 API 线程永久挂死。
+            if (!tcs.Task.Wait(TimeSpan.FromSeconds(10)))
+                return Fail("UI 线程 10 秒内没处理完这个命令（界面可能在忙）");
+
+            return tcs.Task.GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("api", ex, "在 UI 线程执行命令");
+            return Fail(ex.Message);
+        }
+    }
+
+    // ── 反射工具（源码更新后仍能工作）────────────────────────
+
+    private static Type? FindType(string name)
+    {
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var t = asm.GetType(name);
+            if (t is not null) return t;
+            // 简名匹配：只给类型名（不含命名空间）
+            t = asm.GetTypes().FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (t is not null) return t;
+        }
+        return null;
+    }
+
+    private static Type? FindToolType(string id)
+    {
+        // 工具页命名规律：Pages.Tools.*ToolPage / Pages.*Page
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var t = asm.GetTypes().FirstOrDefault(x =>
+                x.Name.Equals(id, StringComparison.OrdinalIgnoreCase)
+                || x.Name.Equals(id + "Page", StringComparison.OrdinalIgnoreCase)
+                || x.Name.Equals(id + "ToolPage", StringComparison.OrdinalIgnoreCase));
+            if (t is not null && typeof(FrameworkElement).IsAssignableFrom(t)) return t;
+        }
+        return null;
+    }
+
+    private static object? FindSidebarModule(string id)
+    {
+        var t = FindType("ClassSoftwareHub.Desktop.Data.SidebarModules");
+        var find = t?.GetMethod("Find", BindingFlags.Public | BindingFlags.Static);
+        return find?.Invoke(null, new object?[] { id });
+    }
+
+    private static IEnumerable<object> FindAllSidebarModules()
+    {
+        var t = FindType("ClassSoftwareHub.Desktop.Data.SidebarModules");
+        var all = t?.GetProperty("All", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+        if (all is System.Collections.IEnumerable e) return e.Cast<object>();
+        return Array.Empty<object>();
+    }
+
+    /// <summary>反射取一个属性值（拿不到就返回 null）。</summary>
+    private static string? Prop(object o, string name)
+        => o?.GetType().GetProperty(name)?.GetValue(o) as string;
+
+    private static IEnumerable<string> FindAllActionIds()
+    {
+        var t = FindType("ClassSoftwareHub.Desktop.Data.SidebarModules");
+        var all = t?.GetProperty("All", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+        var ids = new List<string>();
+        if (all is System.Collections.IEnumerable e)
+        {
+            foreach (var m in e)
+            {
+                var kind = Prop(m!, "Kind");
+                if (kind == "action")
+                {
+                    var id = Prop(m!, "Id");
+                    if (!string.IsNullOrEmpty(id)) ids.Add(id);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /// <summary>触发一个侧边栏模块（用反射调它的 Show/Action）。</summary>
+    private static void InvokeSidebarModule(object module)
+    {
+        var mt = module.GetType();
+        var id = mt.GetProperty("Id")?.GetValue(module) as string ?? "";
+        var kind = mt.GetProperty("Kind")?.GetValue(module) as string ?? "";
+
+        // Action 类：走 TeachingActions
+        if (kind == "action")
+        {
+            var r = TeachingActions.Run(id);
+            if (r is { Length: > 0 })
+                Core.AppLog.Info("api", "动作返回提示：" + r);
+            return;
+        }
+
+        // 其余类：找模块自己的 public static Show(...) 或 public void Show()
+        var show = mt.GetMethod("Show", BindingFlags.Public | BindingFlags.Static);
+        if (show is not null)
+        {
+            var ps = show.GetParameters();
+            var argv = ps.Length == 0 ? Array.Empty<object?>() : new object?[] { null };
+            show.Invoke(null, argv);
+            return;
+        }
+
+        // 兜底：当作工具 id 打开调色板
+        Views.ToolPaletteWindow.ShowTool(id);
+    }
+
+    // ── 设置读写 ──────────────────────────────────────────────
+
+    private static Dictionary<string, string?> ReadSettings()
+    {
+        var map = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var s = App.Settings.Current;
+        if (s is null) return map;
+
+        foreach (var p in s.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (!p.CanRead) continue;
+            // 只暴露简单类型，复杂对象（列表/字典）跳过，避免 JSON 序列化炸掉
+            var t = p.PropertyType;
+            if (t != typeof(string) && t != typeof(bool) && t != typeof(int) && t != typeof(long)
+                && t != typeof(double) && t != typeof(float) && !t.IsEnum) continue;
+            try
+            {
+                var v = p.GetValue(s);
+                map[p.Name] = v is null ? null : (v is Enum en ? en.ToString() : Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture));
+            }
+            catch { }
+        }
+        return map;
+    }
+
+    private static bool TrySetSetting(string key, string value, out string? error)
+    {
+        error = null;
+        var s = App.Settings.Current;
+        if (s is null) { error = "设置尚未加载"; return false; }
+
+        var p = s.GetType().GetProperty(key, BindingFlags.Public | BindingFlags.Instance);
+        if (p is null || !p.CanWrite) { error = $"没有可写的设置项：{key}"; return false; }
+
+        try
+        {
+            var t = p.PropertyType;
+            object? v;
+            if (t.IsEnum) v = Enum.Parse(t, value, ignoreCase: true);
+            else if (t == typeof(bool)) v = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1";
+            else if (t == typeof(int)) v = int.Parse(value);
+            else if (t == typeof(long)) v = long.Parse(value);
+            else if (t == typeof(double)) v = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+            else if (t == typeof(float)) v = float.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+            else v = value;
+
+            p.SetValue(s, v);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = $"设置 {key}={value} 失败：{ex.Message}";
+            return false;
+        }
+    }
+}

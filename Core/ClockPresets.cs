@@ -105,37 +105,13 @@ public static class ClockPresetStore
 
     public static Data Load()
     {
-        try
-        {
-            if (!File.Exists(FilePath)) return new Data();
-            var json = File.ReadAllText(FilePath);
-            var data = JsonSerializer.Deserialize<Data>(json, JsonOpts) ?? new Data();
-            data.Presets ??= new List<ClockPreset>();
-            return data;
-        }
-        catch (Exception ex)
-        {
-            // 文件坏了就当没存过 —— 不能让一个坏的 json 把工具页卡在启动阶段
-            Log("读取预设失败，按空处理：" + ex.Message);
-            return new Data();
-        }
+        // 文件坏了就当没存过 —— 不能让一个坏的 json 把工具页卡在启动阶段
+        var data = JsonStore.Load("clock-presets.json", () => new Data(), JsonOpts);
+        data.Presets ??= new List<ClockPreset>();
+        return data;
     }
 
-    public static void Save(Data data)
-    {
-        try
-        {
-            Directory.CreateDirectory(Dir);
-            // 先写临时文件再替换：写到一半被打断也不会留下半个 json
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(data, JsonOpts));
-            File.Move(tmp, FilePath, overwrite: true);
-        }
-        catch (Exception ex)
-        {
-            Log("保存预设失败：" + ex.Message);
-        }
-    }
+    public static void Save(Data data) => JsonStore.Save("clock-presets.json", data, JsonOpts);
 
     private static void Log(string message) => AppLog.Info("clock-presets", message);
 }

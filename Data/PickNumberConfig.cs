@@ -36,15 +36,7 @@ public sealed class PickNumberConfig
 
     public static PickNumberConfig Load()
     {
-        var cfg = new PickNumberConfig();
-        try
-        {
-            if (File.Exists(StorePath))
-                cfg = JsonSerializer.Deserialize<PickNumberConfig>(File.ReadAllText(StorePath)) ?? new PickNumberConfig();
-        }
-        catch { /* 存档坏了就用默认值 */ }
-
-        // 老存档里没有这几个字段 / 手改过 json 填了 null —— 统一兜住，调用方就不用到处判空
+        var cfg = Core.JsonStore.Load("pick-number.json", () => new PickNumberConfig());// 老存档里没有这几个字段 / 手改过 json 填了 null —— 统一兜住，调用方就不用到处判空
         cfg.Used ??= new List<int>();
         cfg.Roster ??= new List<string>();
         cfg.UsedNames ??= new List<string>();
@@ -54,11 +46,6 @@ public sealed class PickNumberConfig
 
     public void Save()
     {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
-            File.WriteAllText(StorePath, JsonSerializer.Serialize(this));
-        }
-        catch { /* 存不上不影响使用 */ }
+        Core.JsonStore.Save("pick-number.json", this);
     }
 }

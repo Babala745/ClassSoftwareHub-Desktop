@@ -53,16 +53,7 @@ public sealed class ProcessGuardConfig
 
     public static ProcessGuardConfig Load()
     {
-        var cfg = new ProcessGuardConfig();
-        try
-        {
-            if (File.Exists(StorePath))
-                cfg = JsonSerializer.Deserialize<ProcessGuardConfig>(File.ReadAllText(StorePath))
-                      ?? new ProcessGuardConfig();
-        }
-        catch { /* 存档损坏则退回默认值 */ }
-
-        cfg.Rules ??= new List<ProcessGuardRule>();
+        var cfg = Core.JsonStore.Load("procguard.json", () => new ProcessGuardConfig());cfg.Rules ??= new List<ProcessGuardRule>();
 
         // 手改过的 json 里可能有没名字的规则、或非法时间点 —— 顺手清掉，免得巡检时白比对
         cfg.Rules.RemoveAll(r => NormalizeName(r.ProcessName).Length == 0);
@@ -77,12 +68,7 @@ public sealed class ProcessGuardConfig
 
     public void Save()
     {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
-            File.WriteAllText(StorePath, JsonSerializer.Serialize(this));
-        }
-        catch { /* 存不上不影响使用 */ }
+        Core.JsonStore.Save("procguard.json", this);
     }
 
     /// <summary>

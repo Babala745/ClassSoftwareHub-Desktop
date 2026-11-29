@@ -704,6 +704,21 @@ public partial class App : Application
             Core.AppLog.Info("links", "转交链接失败: " + ex.Message);
         }
 
+        // 命令行控制通道：把命令转交给正在跑的实例（--csh-cmd <命令>）。
+        // ⚠️ 必须在敲叫醒事件之前写，否则对方醒来时信箱还是空的。
+        try
+        {
+            if (Services.CommandChannel.ExtractFromCommandLine() is { Length: > 0 } cmd)
+            {
+                Services.CommandChannel.Queue(cmd);
+                Core.AppLog.Info("cmd", "已把命令转交给正在运行的实例：" + cmd);
+            }
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Info("cmd", "转交命令失败: " + ex.Message);
+        }
+
         // 右键菜单：应用已经在跑时，把「要打开的文件」交给现有实例，别让参数白丢。
         try
         {
@@ -991,6 +1006,11 @@ public partial class App : Application
             Services.CacheHome.Ensure();
         }
         catch {  }
+
+        // >>> LOCAL-API HOOK >>>
+        // 本地 HTTP API 服务（127.0.0.1 + token）。失败不影响软件正常启动。
+        try { Services.LocalApiServer.Start(); } catch { }
+        // <<< LOCAL-API HOOK <<<
 
         Telemetry = new NoopTelemetryService(Settings);
         Telemetry.Track("app_launch", new Dictionary<string, object?>
@@ -1372,6 +1392,21 @@ public partial class App : Application
                     catch (Exception ex)
                     {
                         Core.AppLog.Warn("links", "处理唤醒带来的链接失败：" + ex.Message);
+                    }
+
+                    // 这次唤醒可能带着命令行控制通道的命令：取到就执行。
+                    try
+                    {
+                        var cmd = Services.CommandChannel.TryTakeQueued();
+                        if (cmd is { Length: > 0 })
+                        {
+                            Core.AppLog.Step("cmd", "唤醒请求带着命令：" + cmd);
+                            Services.CommandChannel.Execute(cmd);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Core.AppLog.Warn("cmd", "处理唤醒带来的命令失败：" + ex.Message);
                     }
                 });
             }

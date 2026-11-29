@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
+using ClassSoftwareHub.Desktop.Controls;
 using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Services;
 using ClassSoftwareHub.Desktop.Services.License;
@@ -483,7 +484,7 @@ public sealed partial class AboutPage : Page
         if (!EchoCaveExpander.IsExpanded) EchoCaveExpander.IsExpanded = true;
         EchoCaveExpander.IsExpanded = false;
 
-        var inner = FindDescendant<Expander>(EchoCaveExpander);
+        var inner = EchoCaveExpander.FindDescendant<Expander>();
         if (inner is not null)
         {
             if (!inner.IsExpanded) inner.IsExpanded = true;
@@ -492,18 +493,6 @@ public sealed partial class AboutPage : Page
     }
 
     
-    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
-    {
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T hit) return hit;
-            var deeper = FindDescendant<T>(child);
-            if (deeper is not null) return deeper;
-        }
-        return null;
-    }
 
     
     

@@ -103,16 +103,7 @@ public sealed class AutoShutdownConfig
 
     public static AutoShutdownConfig Load()
     {
-        var cfg = new AutoShutdownConfig();
-        try
-        {
-            if (File.Exists(StorePath))
-                cfg = JsonSerializer.Deserialize<AutoShutdownConfig>(File.ReadAllText(StorePath))
-                      ?? new AutoShutdownConfig();
-        }
-        catch { /* 存档损坏则退回默认值 */ }
-
-        // 手改过的 json 里可能有缺天数、空元素、非法时间点 —— 顺手规整，免得巡检时白比对
+        var cfg = Core.JsonStore.Load("autoshutdown.json", () => new AutoShutdownConfig());// 手改过的 json 里可能有缺天数、空元素、非法时间点 —— 顺手规整，免得巡检时白比对
         cfg.Days ??= NewDays();
         while (cfg.Days.Count < 7) cfg.Days.Add(new List<ShutdownPoint>());
         if (cfg.Days.Count > 7) cfg.Days = cfg.Days.Take(7).ToList();
@@ -144,12 +135,7 @@ public sealed class AutoShutdownConfig
 
     public void Save()
     {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
-            File.WriteAllText(StorePath, JsonSerializer.Serialize(this));
-        }
-        catch { /* 存不上不影响使用 */ }
+        Core.JsonStore.Save("autoshutdown.json", this);
     }
 
     /// <summary>"HH:mm" 且真的解析得出来（挡掉 "25:99" 这种）。</summary>

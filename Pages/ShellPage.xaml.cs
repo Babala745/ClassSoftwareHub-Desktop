@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using ClassSoftwareHub.Desktop.Controls;
 using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Data;
 using ClassSoftwareHub.Desktop.Services;
@@ -941,7 +942,7 @@ public sealed partial class ShellPage : UserControl
     private void FocusSearch()
     {
         
-        if (FindDescendant<TextBox>(SearchBox) is { } input) input.Focus(FocusState.Programmatic);
+        if (SearchBox.FindDescendant<TextBox>() is { } input) input.Focus(FocusState.Programmatic);
         else SearchBox.Focus(FocusState.Programmatic);
 
         RefreshResults();
@@ -1066,15 +1067,4 @@ public sealed partial class ShellPage : UserControl
         ContentFrame.Navigate(typeof(DetailPage), id);
     }
 
-    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
-    {
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T hit) return hit;
-            if (FindDescendant<T>(child) is { } deep) return deep;
-        }
-        return null;
-    }
 }
