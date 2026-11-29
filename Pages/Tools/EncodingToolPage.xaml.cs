@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using ClassSoftwareHub.Desktop.Core;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -292,11 +293,7 @@ public sealed partial class EncodingToolPage : Page
         RefreshMatch();
     }
 
-    private static string SizeText(long bytes)
-        => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.##} GB"
-         : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0.##} MB"
-         : bytes >= 1L << 10 ? $"{bytes / (double)(1L << 10):0.#} KB"
-         : $"{bytes} B";
+    private static string SizeText(long bytes) => AppLog.Size(bytes);
 
     
     private void ApplyFileHashes(Dictionary<string, string> hashes)

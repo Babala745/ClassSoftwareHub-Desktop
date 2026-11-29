@@ -36,7 +36,7 @@ namespace ClassSoftwareHub.Desktop.Views;
 /// </para>
 /// <para>
 /// ⚠️ 方法名 <c>Show</c> 是约定：<c>ToolSidebarWindow</c> 打开「独立窗口」类模块时按名字反射调用
-/// （见 <c>Data/SidebarModule.WindowType</c>），改名会静默失效。
+/// （见 <c>Views.SidebarWindowRegistry</c>；key 改名会静默失效。
 /// </para>
 /// </summary>
 public sealed partial class FileSearchWindow : Window

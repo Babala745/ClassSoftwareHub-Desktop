@@ -15,8 +15,6 @@ public static class TeachingActions
 {
     
     
-    public static bool IsHold(string id) => false;
-
     /// <summary>
     /// 这些动作只以侧边栏弹出菜单的形式提供（安全选项菜单、PPT 触控菜单），
     /// 必须由用户点击侧边栏并与菜单交互。API / 命令行无头调用弹不出菜单，
@@ -80,12 +78,6 @@ public static class TeachingActions
     }
 
     
-    public static void End(string id)
-    {
-        if (!IsHold(id)) return;
-        
-    }
-
     
     
     

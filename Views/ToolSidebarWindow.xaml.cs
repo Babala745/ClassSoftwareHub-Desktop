@@ -1603,21 +1603,9 @@ public sealed partial class ToolSidebarWindow : Window
         };
         ToolTipService.SetToolTip(btn, m.Note ?? m.Name);
 
-        if (m.Kind == SidebarModuleKinds.Action && TeachingActions.IsHold(m.Id))
-        {
-            var holdId = m.Id;
-            btn.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) =>
-            {
-                SuppressAutoCollapse = true;
-                TeachingActions.Begin(holdId);
-            }), true);
-            btn.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndHold(holdId)), true);
-            btn.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => EndHold(holdId)), true);
-        }
-        else
-        {
-            btn.Click += Tool_Click;
-        }
+        // 所有工具按钮统一走 Click。（旧的 IsHold「按住」分支恒 false，
+        // 是纯死代码，已连同 TeachingActions.End / EndHold 一起删除。）
+        btn.Click += Tool_Click;
 
         Grid.SetRow(btn, rowOffset + index / cols);
         Grid.SetColumn(btn, index % cols);
@@ -1914,7 +1902,8 @@ public sealed partial class ToolSidebarWindow : Window
     
     private static void OpenModuleWindow(SidebarModule m)
     {
-        if (m.WindowType is { } type)
+        // 数据层只存字符串 key；窗口类型由 Views 侧注册表反查（Data 不再依赖 Views）。
+        if (SidebarWindowRegistry.TryResolve(m.WindowKey, out var type))
         {
             try
             {
@@ -1967,12 +1956,6 @@ public sealed partial class ToolSidebarWindow : Window
     {
         SuppressAutoCollapse = true;
         VolumeWindow.Toggle(VolumeWindow.Target.Brightness, _edge);
-    }
-
-    private void EndHold(string id)
-    {
-        try { TeachingActions.End(id); }
-        finally { SuppressAutoCollapse = false; }
     }
 
     

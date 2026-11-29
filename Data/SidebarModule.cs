@@ -94,7 +94,11 @@ public sealed class SidebarModule
     
     
     
-    public Type? WindowType { get; init; }
+    /// <summary>
+    /// 独立窗口的 key（字符串）。窗口类型由 Views 层的 SidebarWindowRegistry 反查，
+    /// 数据层不再直接 typeof(Views.XXXWindow)，避免 Data → Views 反向依赖。
+    /// </summary>
+    public string? WindowKey { get; init; }
 
     
     public string? Note { get; init; }
@@ -125,7 +129,7 @@ public static class SidebarModules
         
         
         
-        new() { Id = "image-color", Name = "图片取色", ShortName = "取色", LongName = "图片取色", Glyph = "\uE790", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.ImageColorWindow), Note = "弹出小浮窗做取色：拖入图片即提取柔和配色（种子色 + 7 档明暗），单击色块复制色值" },
+        new() { Id = "image-color", Name = "图片取色", ShortName = "取色", LongName = "图片取色", Glyph = "\uE790", Kind = SidebarModuleKinds.Window, WindowKey = "image-color", Note = "弹出小浮窗做取色：拖入图片即提取柔和配色（种子色 + 7 档明暗），单击色块复制色值" },
         
         
         
@@ -134,16 +138,16 @@ public static class SidebarModules
         
         
         
-        new() { Id = "dictionary", Name = "查阅单词", ShortName = "查阅", LongName = "查阅单词", Glyph = "\uE8F1", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.QuickLookupWindow), Note = "弹出小浮窗查阅单词：英译中、中译英都支持，先查本地词库，未收录的再联网" },
+        new() { Id = "dictionary", Name = "查阅单词", ShortName = "查阅", LongName = "查阅单词", Glyph = "\uE8F1", Kind = SidebarModuleKinds.Window, WindowKey = "dictionary", Note = "弹出小浮窗查阅单词：英译中、中译英都支持，先查本地词库，未收录的再联网" },
         
         
-        new() { Id = "encoding", Name = "编码 / 哈希转换", ShortName = "编码", LongName = "编码校验", Glyph = "\uE943", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.HashCheckWindow), Note = "弹出小浮窗做哈希校验：拖入文件即出 MD5 / SHA-1 / SHA-256 / SHA-512，粘贴官方校验值自动比对" },
+        new() { Id = "encoding", Name = "编码 / 哈希转换", ShortName = "编码", LongName = "编码校验", Glyph = "\uE943", Kind = SidebarModuleKinds.Window, WindowKey = "encoding", Note = "弹出小浮窗做哈希校验：拖入文件即出 MD5 / SHA-1 / SHA-256 / SHA-512，粘贴官方校验值自动比对" },
 
         // 2026-11-28：文件快搜进侧边栏，独立窗口按聚焦式形态唤出。
-        new() { Id = "file-search", Name = "文件快搜", ShortName = "快搜", LongName = "文件快搜", Glyph = "\uE721", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.FileSearchWindow), Note = "弹出独立窗口按文件名搜索本机文件，输入即出结果（空格分隔多个关键词）" },
+        new() { Id = "file-search", Name = "文件快搜", ShortName = "快搜", LongName = "文件快搜", Glyph = "\uE721", Kind = SidebarModuleKinds.Window, WindowKey = "file-search", Note = "弹出独立窗口按文件名搜索本机文件，输入即出结果（空格分隔多个关键词）" },
 
         // 2026-11-28：自由视角，整屏抓图后可缩放拖动，给前排学生临时放大局部内容。
-        new() { Id = "free-view", Name = "自由视角", ShortName = "视角", LongName = "自由视角", Glyph = "\uE7C2", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.FreeViewWindow), Note = "把当前画面抓成全屏可缩放视图：滚轮或双指缩放、拖动移动，Esc 退出" },
+        new() { Id = "free-view", Name = "自由视角", ShortName = "视角", LongName = "自由视角", Glyph = "\uE7C2", Kind = SidebarModuleKinds.Window, WindowKey = "free-view", Note = "把当前画面抓成全屏可缩放视图：滚轮或双指缩放、拖动移动，Esc 退出" },
         
         
         
@@ -152,8 +156,8 @@ public static class SidebarModules
         new() { Id = "subject-function", Name = "函数图像", ShortName = "函数", LongName = "函数图像", Glyph = "\uE9D2", Kind = SidebarModuleKinds.Window, WindowTool = "function-plot", Note = "在独立窗口中打开函数图像，不必打开主界面" },
 
         // 2026-11-21：写作与分享都做成独立窗口，侧边栏点一下直接进，不经过主界面。
-        new() { Id = "tool-markdown", Name = "Markdown 工具", ShortName = "Markdown", LongName = "Markdown 写作", Glyph = "\uE70F", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.Markdown.MarkdownWindow), Note = "独立窗口打开 Markdown 写作，可导入文件，写完用沉浸模式全屏展示" },
-        new() { Id = "tool-qrcode", Name = "二维码分享", ShortName = "二维码", LongName = "二维码分享", Glyph = "\uE72D", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.Share.QrShareWindow), Note = "独立窗口把链接或文件生成二维码，手机扫码即可打开或下载" },
+        new() { Id = "tool-markdown", Name = "Markdown 工具", ShortName = "Markdown", LongName = "Markdown 写作", Glyph = "\uE70F", Kind = SidebarModuleKinds.Window, WindowKey = "tool-markdown", Note = "独立窗口打开 Markdown 写作，可导入文件，写完用沉浸模式全屏展示" },
+        new() { Id = "tool-qrcode", Name = "二维码分享", ShortName = "二维码", LongName = "二维码分享", Glyph = "\uE72D", Kind = SidebarModuleKinds.Window, WindowKey = "tool-qrcode", Note = "独立窗口把链接或文件生成二维码，手机扫码即可打开或下载" },
 
         // 2026-11-20 暂时隐藏：方程求解与化学方程式配平不在侧边栏提供入口，页面与 ToolCatalog 定义保留。
         

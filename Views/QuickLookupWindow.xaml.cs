@@ -17,7 +17,7 @@ namespace ClassSoftwareHub.Desktop.Views;
 /// 查阅单词的小浮窗（2026-11-01）。
 ///
 /// <para>
-/// 侧边栏「查阅」按钮走的就是这扇窗（<c>SidebarModule.WindowType</c>）。之所以单开一扇，
+/// 侧边栏「查阅」按钮走的就是这扇窗（<c>Views.SidebarWindowRegistry</c>）。之所以单开一扇，
 /// 是因为讲课时把整扇主窗口拉出来会盖住课件；这扇只有 480×640，能一直摆在角落。
 /// </para>
 /// <para>
@@ -55,7 +55,7 @@ public sealed partial class QuickLookupWindow : Window
     /// 摊开这扇窗；已经开着就调到前面。
     /// <para>
     /// ⚠️ 方法名 <c>Show</c> 是约定：<c>ToolSidebarWindow</c> 打开「专用窗口」类模块时按名字反射调用
-    ///    （见 <c>Data/SidebarModule.WindowType</c>），改名会静默失效。
+    ///    （见 <c>Views.SidebarWindowRegistry</c>；key 改名会静默失效。
     /// </para>
     /// </summary>
     public static void Show()

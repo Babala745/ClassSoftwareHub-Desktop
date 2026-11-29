@@ -206,8 +206,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var type = Data.SidebarModules.Find(id)?.WindowType;
-            if (type is null)
+            // 数据层只存字符串 key；窗口类型由 Views 侧注册表反查（Data 不再依赖 Views）。
+            if (!SidebarWindowRegistry.TryResolve(Data.SidebarModules.Find(id)?.WindowKey, out var type))
             {
                 Core.AppLog.Warn("startup", $"--window={id} 没有对应的浮窗模块，忽略");
                 return;

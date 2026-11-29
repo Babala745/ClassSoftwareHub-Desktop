@@ -432,11 +432,7 @@ public sealed partial class HashCheckWindow : Window
 
     private Brush Res(string key) => ThemeBrush.Get(Root, key);
 
-    private static string SizeText(long bytes)
-        => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.##} GB"
-         : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0.##} MB"
-         : bytes >= 1L << 10 ? $"{bytes / (double)(1L << 10):0.#} KB"
-         : $"{bytes} B";
+    private static string SizeText(long bytes) => AppLog.Size(bytes);
 
     private double Scale()
     {
