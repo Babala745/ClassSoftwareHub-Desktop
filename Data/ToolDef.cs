@@ -113,6 +113,13 @@ public static class ToolCatalog
         },
         new ToolDef
         {
+            Id = "symbols", Name = "特殊字符速查",
+            Group = ToolGroup.Utility,
+            Desc = "按分类浏览数学符号、希腊字母、重音与常用标记，单击即复制到剪贴板。",
+            Glyph = "\uE8FE", Page = typeof(SymbolPage)
+        },
+        new ToolDef
+        {
             Id = "autoshutdown", Name = "自动关机",
             Group = ToolGroup.System,
             Desc = "按星期设定关机时间点，到达时间后自动关机；可直接关机（可设延迟），也可用系统原生的滑动关机。",

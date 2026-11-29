@@ -28,8 +28,10 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 表头：人数 + 来源 + 导出 -->
-        <Grid ColumnSpacing="12">
+        <!-- Row 0：表头 + 文本整理栏（包在一个 StackPanel 里，避免两个元素抢同一行） -->
+        <StackPanel Grid.Row="0" Spacing="8">
+            <!-- 表头：人数 + 来源 + 导出 -->
+            <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -59,6 +61,23 @@
                         ToolTipService.ToolTip="另存为 .txt 文本，一行一个名字" />
             </StackPanel>
         </Grid>
+
+        <!-- 文本整理（P1-18，2026-11-29）：一键清理名单文本。
+             改动直接落到 _rows，当场生效；每行仍是输入框，用户整理后可继续手动修。 -->
+        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left">
+            <TextBlock Text="整理：" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
+            <Button x:Name="DedupButton" Content="去重" Click="Dedup_Click"
+                    ToolTipService.ToolTip="删除重复的姓名（忽略大小写与首尾空白），保留第一次出现" />
+            <Button x:Name="UpperButton" Content="转大写" Click="Upper_Click"
+                    ToolTipService.ToolTip="所有姓名转大写（英文有效）" />
+            <Button x:Name="LowerButton" Content="转小写" Click="Lower_Click"
+                    ToolTipService.ToolTip="所有姓名转小写（英文有效）" />
+            <Button x:Name="SwapNameButton" Content="姓名互换" Click="SwapName_Click"
+                    ToolTipService.ToolTip="按空格切分，把「姓 名」与「名 姓」互换" />
+            <Button x:Name="TrimButton" Content="去空白" Click="Trim_Click"
+                    ToolTipService.ToolTip="去掉每行首尾空白，并删除空行" />
+        </StackPanel>
+        </StackPanel>
 
         <!-- 名单本体。⚠️ 高度写死 + 内部滚动：名单最多 2000 人，弹窗不能跟着长 -->
         <ListView x:Name="RosterList" Grid.Row="1" Height="380" SelectionMode="None" Padding="0">

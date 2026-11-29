@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using ClassSoftwareHub.Desktop.Controls;
 using ClassSoftwareHub.Desktop.Data;
 using Microsoft.UI.Xaml;
@@ -104,6 +105,76 @@ public sealed partial class RosterEditorDialog : ContentDialog
         foreach (var name in names) _rows.Add(new RosterEntry(_rows.Count + 1, (name ?? "").Trim()));
 
         SyncResult();
+    }
+
+    // ══════════ 文本整理（P1-18，2026-11-29）══════════
+
+    /// <summary>逐行变换姓名（大小写 / 姓名互换 / 去空白），变换后整份重建结果。</summary>
+    private void TransformNames(Func<string, string> transform, string toast)
+    {
+        var changed = 0;
+        foreach (var row in _rows)
+        {
+            var next = transform(row.Name ?? "");
+            if (next == row.Name) continue;
+            row.Name = next;
+            changed++;
+        }
+        SyncResult();
+        ToastText.Text = changed > 0 ? $"{toast}，改动 {changed} 行。" : $"{toast}，没有需要改的行。";
+    }
+
+    /// <summary>重新编号（删行 / 去重后调用），行号从 1 连续。</summary>
+    private void Renumber()
+    {
+        for (var i = 0; i < _rows.Count; i++) _rows[i].No = i + 1;
+    }
+
+    private void Dedup_Click(object sender, RoutedEventArgs e)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var removed = 0;
+        for (var i = _rows.Count - 1; i >= 0; i--)
+        {
+            var name = (_rows[i].Name ?? "").Trim();
+            if (name.Length == 0) continue;                 // 空行交给"去空白"处理，这里不动
+            if (!seen.Add(name)) { _rows.RemoveAt(i); removed++; }
+        }
+        Renumber();
+        SyncResult();
+        ToastText.Text = removed > 0 ? $"已去重，删除 {removed} 个重复姓名。" : "没有重复的姓名。";
+    }
+
+    private void Upper_Click(object sender, RoutedEventArgs e)
+        => TransformNames(s => s.ToUpperInvariant(), "已转大写");
+
+    private void Lower_Click(object sender, RoutedEventArgs e)
+        => TransformNames(s => s.ToLowerInvariant(), "已转小写");
+
+    private void SwapName_Click(object sender, RoutedEventArgs e)
+    {
+        // 「姓 名」↔「名 姓」：按空格切分，第一段与其余部分互换；无空格的行不动。
+        TransformNames(s =>
+        {
+            var parts = s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) return s;
+            return string.Join(" ", parts.Skip(1)) + " " + parts[0];
+        }, "已互换姓与名的顺序（无空格的行未动）");
+    }
+
+    private void Trim_Click(object sender, RoutedEventArgs e)
+    {
+        // 去首尾空白，并删除变空的行
+        TransformNames(s => s.Trim(), "已去掉首尾空白");
+        var removed = 0;
+        for (var i = _rows.Count - 1; i >= 0; i--)
+            if (string.IsNullOrWhiteSpace(_rows[i].Name)) { _rows.RemoveAt(i); removed++; }
+        if (removed > 0)
+        {
+            Renumber();
+            SyncResult();
+            ToastText.Text += $" 删除 {removed} 个空行。";
+        }
     }
 
     // ══════════ 增 / 删 / 改 ══════════
