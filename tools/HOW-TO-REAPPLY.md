@@ -114,3 +114,24 @@ powershell.exe -ExecutionPolicy Bypass -NoProfile -File tools\apply-local-api.ps
 
 如果作者大改了工程结构（改了 csproj 名字、换了框架），脚本里的硬编码路径要改一行——
 但那种情况下软件本身也要重编，问题不大。
+
+
+---
+
+## 当前基线（2026-11-29）
+
+- `base` = 作者 main `dv1.2.3-insider1.2`
+- `mine` = 在它上面移植的我的改动：**21 个文件**（6 个新增 + 15 个修改）
+
+移植了什么：
+- `Services/LocalApiServer.cs`、`Services/ApiCommands.cs` — 本地 API 全家桶（24 条命令）
+- `Services/CommandChannel.cs` — `--csh-cmd` 命令行通道
+- `Core/JsonStore.cs` — 配置读写统一（原子写）
+- `Data/ProcessProbe.cs` — 进程探测公共层
+- `Controls/VisualTreeExtensions.cs` — 视觉树查找统一（替掉 4 处各写一份的私有 DFS）
+- `App.xaml.cs` — 两处启动钩子（API 服务 + 命令行转交）
+- `Views/ToolSidebarWindow.xaml.cs` — 补 3 个程序化控制入口 + 收起时关闭浮层（原版缺陷）
+- 各配置类 — 改走 JsonStore
+
+**没移植**：边条拆分（7 个 partial 文件）——作者这一版的边条是全新实现
+（软件条 / 钉住应用 / 滑入动画），拆分会冲突且没意义。
