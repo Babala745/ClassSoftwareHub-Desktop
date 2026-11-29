@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using ClassSoftwareHub.Desktop.Controls;
 using ClassSoftwareHub.Desktop.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -130,25 +131,11 @@ public sealed partial class RosterEditorDialog : ContentDialog
     {
         if (RosterList.ContainerFromItem(entry) is not DependencyObject container) return;
 
-        var box = FindDescendant<TextBox>(container);
+        var box = container.FindDescendant<TextBox>();
         if (box is null) return;
 
         box.Focus(FocusState.Programmatic);
         box.SelectAll();
-    }
-
-    private static T? FindDescendant<T>(DependencyObject node) where T : DependencyObject
-    {
-        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node);
-        for (var i = 0; i < count; i++)
-        {
-            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, i);
-            if (child is T hit) return hit;
-
-            var deep = FindDescendant<T>(child);
-            if (deep is not null) return deep;
-        }
-        return null;
     }
 
     /// <summary>
