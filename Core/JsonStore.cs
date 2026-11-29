@@ -69,7 +69,12 @@ public static class JsonStore
 
             var tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(value, options));
-            File.Move(tmp, path, overwrite: true);
+            // ⚠️ 留一份 .bak：原子写能防"半截文件"，但防不了"写进了错误的值"。
+            //    原来的 File.Replace 会顺手留 .bak（SettingsStore 就是这么做的）。
+            if (File.Exists(path))
+                File.Replace(tmp, path, path + ".bak", ignoreMetadataErrors: true);
+            else
+                File.Move(tmp, path);
             return true;
         }
         catch (Exception ex)

@@ -687,6 +687,21 @@ public sealed class SettingsStore
 
     public AppSettings Current { get; private set; } = new();
 
+    /// <summary>
+    /// 当前设置的**快照副本**（用于对比"改了哪些项"，从而决定该打哪些副作用）。
+    /// ⛔ 不用 JSON 往返 —— 有些属性类型不适合序列化，反射浅拷贝更稳。
+    /// </summary>
+    public AppSettings Snapshot()
+    {
+        var copy = new AppSettings();
+        foreach (var prop in typeof(AppSettings).GetProperties())
+        {
+            if (!prop.CanRead || !prop.CanWrite) continue;
+            try { prop.SetValue(copy, prop.GetValue(Current)); } catch { /* 单个属性拷不了就跳过 */ }
+        }
+        return copy;
+    }
+
     
     public void Replace(AppSettings settings)
     {

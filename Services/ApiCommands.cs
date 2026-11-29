@@ -24,37 +24,37 @@ public sealed class ApiResult
 public static class ApiCommands
 {
     /// <summary>命令表：名字 → 处理函数。</summary>
-    private static readonly Dictionary<string, Func<Dictionary<string, string>, ApiResult>> Commands =
+    private static readonly Dictionary<string, Func<Dictionary<string, string>, Task<ApiResult>>> Commands =
         new(StringComparer.OrdinalIgnoreCase);
 
     static ApiCommands()
     {
         // ── 基础 ──
-        Register("ping", _ => Ok("pong"));
-        Register("version", _ => Ok(new
+        Register("ping", _ => Task.FromResult(Ok("pong")));
+        Register("version", _ => Task.FromResult(Ok(new
         {
             app = Core.ShellConfig.AppName,
             version = Core.ShellConfig.ShellVersion,
             display = Core.ShellConfig.DisplayVersion,
             channel = Core.ShellConfig.DefaultUpdateChannel,
             pid = Environment.ProcessId,
-        }));
-        Register("status", _ => Ok(new
+        })));
+        Register("status", _ => Task.FromResult(Ok(new
         {
             api = LocalApiServer.IsRunning,
             sidebarVisible = Views.ToolSidebarWindow.IsSidebarVisible,
             sidebarEdge = Views.ToolSidebarWindow.CurrentEdge,
             mainWindow = App.MainWindow is not null,
             installed = App.Settings.Current is not null,
-        }));
+        })));
 
         // ── 主窗口 ──
-        Register("show-window", _ => RunOnUi(() =>
+        Register("show-window", async _ => await RunOnUiAsync(() =>
         {
             App.MainWindow?.ShowFromTray();
             return Ok("主窗口已叫出");
         }));
-        Register("open-settings", a => RunOnUi(() =>
+        Register("open-settings", async a => await RunOnUiAsync(() =>
         {
             var section = Arg(a, "section");
             var page = Arg(a, "page");
@@ -69,7 +69,7 @@ public static class ApiCommands
             App.MainWindow?.Shell?.NavigateToSettings(section);
             return Ok($"已打开设置{section}");
         }));
-        Register("navigate", a => RunOnUi(() =>
+        Register("navigate", async a => await RunOnUiAsync(() =>
         {
             var tag = Arg(a, "tag");
             if (string.IsNullOrWhiteSpace(tag)) return Fail("缺少 tag");
@@ -81,7 +81,7 @@ public static class ApiCommands
             shell.NavigateTo(tag);
             return Ok($"已导航到 {tag}");
         }));
-        Register("open-tool", a => RunOnUi(() =>
+        Register("open-tool", async a => await RunOnUiAsync(() =>
         {
             var id = Arg(a, "id");
             if (string.IsNullOrWhiteSpace(id)) return Fail("缺少 id");
@@ -90,12 +90,12 @@ public static class ApiCommands
             App.MainWindow?.OpenToolSettings(t);
             return Ok($"已打开工具 {id}");
         }));
-        Register("palette", a => RunOnUi(() =>
+        Register("palette", async a => await RunOnUiAsync(() =>
         {
             Views.ToolPaletteWindow.ShowTool(Arg(a, "tool"));
             return Ok("已打开工具面板");
         }));
-        Register("open-external", a => RunOnUi(() =>
+        Register("open-external", async a => await RunOnUiAsync(() =>
         {
             var url = Arg(a, "url");
             if (string.IsNullOrWhiteSpace(url)) return Fail("缺少 url");
@@ -104,37 +104,37 @@ public static class ApiCommands
         }));
 
         // ── 右侧边条 ──
-        Register("sidebar-expand", _ => RunOnUi(() =>
+        Register("sidebar-expand", async _ => await RunOnUiAsync(() =>
         {
             Views.ToolSidebarWindow.ExpandForAutomation();
             return Ok("边条已展开");
         }));
-        Register("sidebar-collapse", _ => RunOnUi(() =>
+        Register("sidebar-collapse", async _ => await RunOnUiAsync(() =>
         {
             Views.ToolSidebarWindow.CollapseForAutomation();
             return Ok("边条已收起");
         }));
-        Register("sidebar-toggle", _ => RunOnUi(() =>
+        Register("sidebar-toggle", async _ => await RunOnUiAsync(() =>
         {
             Views.ToolSidebarWindow.ToggleForAutomation();
             return Ok("边条状态已切换");
         }));
-        Register("sidebar-show", _ => RunOnUi(() =>
+        Register("sidebar-show", async _ => await RunOnUiAsync(() =>
         {
             Views.ToolSidebarWindow.ShowSidebar();
             return Ok("边条已显示");
         }));
-        Register("sidebar-hide", _ => RunOnUi(() =>
+        Register("sidebar-hide", async _ => await RunOnUiAsync(() =>
         {
             Views.ToolSidebarWindow.HideSidebar();
             return Ok("边条已隐藏");
         }));
-        Register("sidebar-modules", _ => RunOnUi(() =>
+        Register("sidebar-modules", async _ => await RunOnUiAsync(() =>
         {
             Views.ToolSidebarWindow.ApplyModules();
             return Ok("边条模块已重建");
         }));
-        Register("sidebar-notify", a => RunOnUi(() =>
+        Register("sidebar-notify", async a => await RunOnUiAsync(() =>
         {
             var title = Arg(a, "title") ?? "通知";
             var body = Arg(a, "body") ?? "";
@@ -145,7 +145,7 @@ public static class ApiCommands
         }));
 
         // ── 模块与动作（反射调用，源码变动后依然能发现）──
-        Register("module", a => RunOnUi(() =>
+        Register("module", async a => await RunOnUiAsync(() =>
         {
             var id = Arg(a, "id");
             if (string.IsNullOrWhiteSpace(id)) return Fail("缺少 id");
@@ -154,7 +154,7 @@ public static class ApiCommands
             InvokeSidebarModule(m);
             return Ok($"已触发模块 {id}");
         }));
-        Register("action", a => RunOnUi(() =>
+        Register("action", async a => await RunOnUiAsync(() =>
         {
             var id = Arg(a, "id");
             if (string.IsNullOrWhiteSpace(id)) return Fail("缺少 id");
@@ -162,30 +162,35 @@ public static class ApiCommands
             string? hintText = hint is { Length: > 0 } ? hint : null;
             return Ok(new { id, hint = hintText });
         }));
-        Register("list-modules", _ => Ok(
+        Register("list-modules", _ => Task.FromResult(Ok(
             FindAllSidebarModules().Select(m => new
             {
                 id = Prop(m, "Id"),
                 name = Prop(m, "ShortName"),
                 kind = Prop(m, "Kind"),
-            }).ToArray()));
-        Register("list-actions", _ => Ok(
-            FindAllActionIds().ToArray()));
+            }).ToArray())));
+        Register("list-actions", _ => Task.FromResult(Ok(
+            FindAllActionIds().ToArray())));
 
         // ── 设置读写 ──
-        Register("get-settings", _ => Ok(ReadSettings()));
-        Register("set-setting", a => RunOnUi(() =>
+        Register("get-settings", _ => Task.FromResult(Ok(ReadSettings())));
+        Register("set-setting", async a => await RunOnUiAsync(() =>
         {
             var key = Arg(a, "key");
             var value = Arg(a, "value");
             if (string.IsNullOrWhiteSpace(key)) return Fail("缺少 key");
+
+            // ⛔ 改之前先拍个快照：改完要靠它对比出"哪些副作用该打"，
+            //    否则 API 改设置会像没改一样（界面纹丝不动，要重启才生效）。
+            var before = App.Settings.Snapshot();
             if (!TrySetSetting(key, value!, out var err)) return Fail(err!);
             App.Settings.Save();
+            SettingsApplier.ApplyChanged(before, App.Settings.Current);
             return Ok(new { key, value });
         }));
 
         // ── 通知与杂项 ──
-        Register("notify", a => RunOnUi(() =>
+        Register("notify", async a => await RunOnUiAsync(() =>
         {
             var title = Arg(a, "title") ?? "ClassSoftwareHub";
             var body = Arg(a, "body") ?? "";
@@ -197,13 +202,13 @@ public static class ApiCommands
         {
             var msg = Arg(a, "message") ?? "";
             Core.AppLog.Info("api", msg);
-            return Ok("已记日志");
+            return Task.FromResult(Ok("已记日志"));
         });
     }
 
     // ── 注册与调用 ────────────────────────────────────────────
 
-    private static void Register(string name, Func<Dictionary<string, string>, ApiResult> handler)
+    private static void Register(string name, Func<Dictionary<string, string>, Task<ApiResult>> handler)
         => Commands[name] = handler;
 
     /// <summary>列出所有命令（给 /api/capabilities 用）。</summary>
@@ -217,7 +222,7 @@ public static class ApiCommands
             if (!Commands.TryGetValue(cmd, out var handler))
                 return Task.FromResult(Fail($"未知命令：{cmd}（用 /api/capabilities 看清单）"));
 
-            return Task.FromResult(handler(args));
+            return handler(args);
         }
         catch (Exception ex)
         {
@@ -254,7 +259,7 @@ public static class ApiCommands
     // ── UI 线程调度 ──────────────────────────────────────────
 
     /// <summary>UI 线程执行。WinUI 的控件只能在 UI 线程碰。</summary>
-    private static ApiResult RunOnUi(Func<ApiResult> action)
+    private static Task<ApiResult> RunOnUiAsync(Func<ApiResult> action)
     {
         try
         {
@@ -264,32 +269,29 @@ public static class ApiCommands
             if (q is null)
             {
                 Core.AppLog.Warn("api", "拿不到主窗口的 DispatcherQueue，命令直接执行（可能跨线程失败）");
-                return action();
+                return Task.FromResult(action());
             }
 
             // 已经就在 UI 线程上就别绕一圈（绕了会死锁）。
-            if (q.HasThreadAccess) return action();
+            if (q.HasThreadAccess) return Task.FromResult(action());
 
-            var tcs = new TaskCompletionSource<ApiResult>();
+            // ⛔ 用 TaskCompletionSource + await，绝不 .Wait()/.Result：
+            //    官方明确「UI 线程绝不能阻塞等待 UI 线程」，同步等会死锁。
+            var tcs = new TaskCompletionSource<ApiResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (!q.TryEnqueue(() =>
             {
-                try { tcs.SetResult(action()); }
-                catch (Exception ex) { tcs.SetResult(Fail(ex.Message)); }
+                try { tcs.TrySetResult(action()); }
+                catch (Exception ex) { tcs.TrySetResult(Fail(ex.Message)); }
             }))
             {
-                return Fail("无法投递到 UI 线程");
+                return Task.FromResult(Fail("无法投递到 UI 线程"));
             }
-
-            // 超时保护：UI 卡住时别把 API 线程永久挂死。
-            if (!tcs.Task.Wait(TimeSpan.FromSeconds(10)))
-                return Fail("UI 线程 10 秒内没处理完这个命令（界面可能在忙）");
-
-            return tcs.Task.GetAwaiter().GetResult();
+            return tcs.Task;
         }
         catch (Exception ex)
         {
             Core.AppLog.Exception("api", ex, "在 UI 线程执行命令");
-            return Fail(ex.Message);
+            return Task.FromResult(Fail(ex.Message));
         }
     }
 
@@ -415,6 +417,7 @@ public static class ApiCommands
         }
         return map;
     }
+
 
     private static bool TrySetSetting(string key, string value, out string? error)
     {

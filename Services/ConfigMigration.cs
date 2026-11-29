@@ -30,6 +30,7 @@ public static class ConfigMigration
         "TimerAlarmPath", "AnnounceSoundPath", "OobeState", "WebView2MissingChoice",
         "OobeDraftJson", "OobePendingStep",
         "UpdatePendingPath", "UpdatePendingTag",
+        "SidebarModulesRevision",   // 迁移版本号是**本机状态**，不该跟着别的机器走
     };
 
     public static string Export(AppSettings settings)

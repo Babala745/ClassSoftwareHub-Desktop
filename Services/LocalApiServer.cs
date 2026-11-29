@@ -90,11 +90,11 @@ public static class LocalApiServer
             try { ctx = await listener.GetContextAsync().ConfigureAwait(false); }
             catch { break; }
 
-            _ = Task.Run(() => Handle(ctx));
+            _ = Task.Run(() => HandleAsync(ctx));
         }
     }
 
-    private static void Handle(HttpListenerContext ctx)
+    private static async Task HandleAsync(HttpListenerContext ctx)
     {
         try
         {
@@ -160,7 +160,9 @@ public static class LocalApiServer
                 }
                 Core.AppLog.Info("api", $"收到命令 {cmd}，参数键：{string.Join(",", args.Keys)}");
 
-                var result = ApiCommands.InvokeAsync(cmd, args).ConfigureAwait(false).GetAwaiter().GetResult();
+                // ⛔ 别同步等：InvokeAsync 内部会把命令投递到 UI 线程，
+                //    在这里 .GetResult() 阻塞会把 API 线程占死，且 UI 忙时会超时。
+                var result = await ApiCommands.InvokeAsync(cmd, args).ConfigureAwait(false);
                 WriteJson(res, result.Ok ? 200 : 400, new
                 {
                     ok = result.Ok,

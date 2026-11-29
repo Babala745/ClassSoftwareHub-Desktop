@@ -115,15 +115,25 @@ $n0 = Get-ElmCount $side
 Write-Host ("   collapsed: size={0}x{1} at ({2},{3}) elms={4}" -f $w0, $h0, $r.L, $r.T, $n0)
 
 # ── REAL CLICK on the strip ──
-Write-Host "   REAL CLICK at ($cx,$cy)"
-[W3]::ClickAt($cx, $cy)
+# The strip only reacts once the sidebar has settled against the screen edge.
+# A click that lands while the app is still animating in does nothing, so retry.
+$expanded = $false
+for ($attempt = 1; $attempt -le 5 -and -not $expanded; $attempt++) {
+    Start-Sleep -Milliseconds 900
+    $r0 = New-Object W3+RECT
+    [W3]::GetWindowRect($side, [ref]$r0) | Out-Null
+    $cx = [int]($r0.L + ($r0.R - $r0.L) / 2)
+    $cy = [int]($r0.T + ($r0.B - $r0.T) / 2)
+    Write-Host "   REAL CLICK attempt $attempt at ($cx,$cy)"
+    [W3]::ClickAt($cx, $cy)
+    Start-Sleep -Milliseconds 1800
+    $r2 = New-Object W3+RECT
+    [W3]::GetWindowRect($side, [ref]$r2) | Out-Null
+    $expanded = (($r2.R - $r2.L) -gt 60)
+}
 $cur = New-Object W3+POINT
 [W3]::GetCursorPos([ref]$cur) | Out-Null
 Write-Host ("   cursor now at ({0},{1})" -f $cur.X, $cur.Y)
-Start-Sleep -Milliseconds 1800
-
-$r2 = New-Object W3+RECT
-[W3]::GetWindowRect($side, [ref]$r2) | Out-Null
 $w1 = $r2.R - $r2.L; $h1 = $r2.B - $r2.T
 $n1 = Get-ElmCount $side
 Write-Host ("   after click: size={0}x{1} at ({2},{3}) elms={4}" -f $w1, $h1, $r2.L, $r2.T, $n1)

@@ -8,6 +8,8 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 
+using ClassSoftwareHub.Desktop.Services;
+
 namespace ClassSoftwareHub.Desktop.Core;
 
 
@@ -596,8 +598,12 @@ public static class MarkdownText
     }
 
     
-    private static Brush? Res(string key) =>
-        Application.Current.Resources.TryGetValue(key, out var value) ? value as Brush : null;
+    /// <summary>
+    /// 取主题画刷。
+    /// ⚠️ 走 <see cref="ThemeBrush.Get"/> 而不是 <c>Application.Current.Resources</c>：
+    /// 后者认的是**系统**主题，独立窗口（Markdown 舞台窗）会出现"浅色底 + 深色主题的白字"。
+    /// </summary>
+    private static Brush? Res(string key) => ThemeBrush.Get(null, key);
 
     
     private static bool TryOrderedItem(string line, out string marker, out string rest)

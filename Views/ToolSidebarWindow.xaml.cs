@@ -2536,7 +2536,9 @@ public sealed partial class ToolSidebarWindow : Window
 
             
             
-            Core.AppLog.Info("sidebar",
+            // ⚠️ 用 Debug 而不是 Info：拖动时指针事件 60~120Hz，
+            //    每帧一条 Info 会每秒往磁盘写几十次（同步 IO，UI 直接卡住）。
+            Core.AppLog.Trace("sidebar",
                 $"拖动 edge={_edge} flat={flatEdge} along={alongPos} span={span} ratio={_liveRatio:F3} " +
                 $"target=({targetX},{targetY})");
         }
@@ -2599,14 +2601,28 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
+    /// <summary>
+    /// 拖动过程中的采样日志（原来每帧一条，会把磁盘写爆）。
+    /// ⛔ 现在只在 <see cref="LogDragEnd"/> 里汇总记一条。
+    /// </summary>
     private void LogDrag(double curDipX, double curDipY, double dxF, double dyF, int tx, int ty)
     {
-        if (++_dragSamples > 40) return;
+        _dragSamples++;
+        if (_dragSamples > 40) return;
+        Core.AppLog.Trace("sidebar",
+            $"样本{_dragSamples}: 读数=({curDipX:0.0},{curDipY:0.0}) 手偏=({dxF:0.0},{dyF:0.0}) 目标=({tx},{ty})");
+    }
+
+    /// <summary>拖动结束时记一条汇总（这才是排查问题真正需要的信息）。</summary>
+    private void LogDragEnd(int targetX, int targetY)
+    {
         try
         {
             var real = WindowRectNow();
             var said = _appWindow?.Position ?? new PointInt32(-1, -1);
-            Log($"样本{_dragSamples}: 读数=({curDipX:0.0},{curDipY:0.0}) 手偏=({dxF:0.0},{dyF:0.0}) 目标=({tx},{ty}) 实读=({real.X},{real.Y}) 自称=({said.X},{said.Y})");
+            Core.AppLog.Info("sidebar",
+                $"拖动结束 edge={_edge} 样本={_dragSamples} 目标=({targetX},{targetY}) " +
+                $"实读=({real.X},{real.Y}) 自称=({said.X},{said.Y}) ratio={_liveRatio:F3}");
         }
         catch { }
     }
@@ -2664,6 +2680,7 @@ public sealed partial class ToolSidebarWindow : Window
         if (_dragging)
         {
             _dragging = false;
+            LogDragEnd(_appWindow?.Position.X ?? -1, _appWindow?.Position.Y ?? -1);
             DockToNearestEdge();
         }
         else

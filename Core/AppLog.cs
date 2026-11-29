@@ -57,6 +57,38 @@ public static class AppLog
     public static string Dir => Services.LogHome.SessionDir;
 
     public static void Debug(string module, string message) => Write(module, LogLevel.Debug, message);
+
+    /// <summary>
+    /// 追踪级日志：**只进内存环形缓冲，永远不落盘**。
+    ///
+    /// <para>用途：拖动侧边栏、指针移动这类**每帧都会触发**的路径。
+    /// 它们的信息只在问题正在发生时有用（用户正拖着呢），不值得为此每秒写几十次磁盘。
+    /// 需要看的时候走 <see cref="RecentTraces"/>（例如把它塞进「导出诊断信息」）。</para>
+    /// </summary>
+    public static void Trace(string module, string message)
+    {
+        try
+        {
+            var stamp = DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
+            var line = $"[{stamp}] [{module}] {message}";
+            lock (TraceGate)
+            {
+                _traces.Add(line);
+                if (_traces.Count > TraceCapacity) _traces.RemoveRange(0, _traces.Count - TraceCapacity);
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>取最近的追踪日志（新的在前）。</summary>
+    public static IReadOnlyList<string> RecentTraces
+    {
+        get { lock (TraceGate) { return _traces.ToArray(); } }
+    }
+
+    private static readonly object TraceGate = new();
+    private static readonly List<string> _traces = new();
+    private const int TraceCapacity = 200;
     public static void Info(string module, string message) => Write(module, LogLevel.Info, message);
     public static void Warning(string module, string message) => Write(module, LogLevel.Warning, message);
     public static void Error(string module, string message) => Write(module, LogLevel.Error, message);
@@ -165,6 +197,10 @@ public static class AppLog
 
     /// <summary>
     /// 写一条日志。写不进去就静默放弃 —— 日志自己绝不能把功能搞挂。
+    ///
+    /// <para>⚠️ 用常驻 <see cref="StreamWriter"/> 而不是 <c>File.AppendAllText</c>：
+    /// 后者每次都是「建目录 + 开文件 + 写 + 关文件」四个系统调用，
+    /// 而日志在拖动边条这类高频路径上会被写几十次/秒。</para>
     /// </summary>
     public static void Write(string module, LogLevel level, string message)
     {
@@ -174,16 +210,48 @@ public static class AppLog
 
             lock (Gate)
             {
-                var dir = Dir;
-                Directory.CreateDirectory(dir);
                 var stamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
-                File.AppendAllText(
-                    Path.Combine(dir, target),
-                    $"[{stamp}] [{TagOf(level)}] [{module}] {message}\r\n",
-                    new UTF8Encoding(false));
+                var line = $"[{stamp}] [{TagOf(level)}] [{module}] {message}\r\n";
+
+                var writer = WriterFor(target);
+                if (writer is null) return;
+                writer.Write(line);
+                writer.Flush();          // AutoFlush=false 时靠这里落盘；崩溃也只丢最后一条
             }
         }
         catch { }
+    }
+
+    /// <summary>取（必要时创建）目标文件的常驻写入器。⛔ 必须在 <see cref="Gate"/> 内调用。</summary>
+    private static StreamWriter? WriterFor(string target)
+    {
+        if (_writers.TryGetValue(target, out var cached) && cached is not null) return cached;
+
+        var dir = Dir;
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, target);
+
+        // 追加模式 + 共享读写：日志查看器可以在应用运行时读同一个文件
+        var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+        var writer = new StreamWriter(fs, new UTF8Encoding(false)) { AutoFlush = true };
+        _writers[target] = writer;
+        return writer;
+    }
+
+    /// <summary>目标文件 → 常驻写入器。</summary>
+    private static readonly Dictionary<string, StreamWriter?> _writers = new(StringComparer.Ordinal);
+
+    /// <summary>关闭所有日志写入器（应用退出时调）。</summary>
+    public static void FlushAndClose()
+    {
+        lock (Gate)
+        {
+            foreach (var kv in _writers)
+            {
+                try { kv.Value?.Flush(); kv.Value?.Dispose(); } catch { }
+            }
+            _writers.Clear();
+        }
     }
 
     private static string TagOf(LogLevel level) => level switch
