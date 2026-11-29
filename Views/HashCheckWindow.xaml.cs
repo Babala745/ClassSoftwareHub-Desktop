@@ -1,0 +1,490 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+using ClassSoftwareHub.Desktop.Core;
+using ClassSoftwareHub.Desktop.Services;
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics;
+using Windows.Storage;
+using Windows.Storage.Pickers;
+using WinRT.Interop;
+
+namespace ClassSoftwareHub.Desktop.Views;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+public sealed partial class HashCheckWindow : Window
+{
+    private const int DefaultWidthDip = 560;
+    
+    
+    
+    
+    private const int DefaultHeightDip = 480;
+
+    private const string IdleTitle = "把文件拖到这里，或单击选择";
+
+    private static HashCheckWindow? _instance;
+
+    private AppWindow? _appWindow;
+
+    
+    private readonly ObservableCollection<HashLine> _lines = new();
+
+    private Dictionary<string, string> _hashes = new();
+
+    
+    private CancellationTokenSource? _cts;
+
+    private HashCheckWindow()
+    {
+        InitializeComponent();
+        Configure();
+
+        foreach (var name in FileHash.Algorithms) _lines.Add(new HashLine(name));
+        HashList.ItemsSource = _lines;
+        SetRowsEmpty("—");
+
+        
+        ContentPanel.Loaded += (_, _) => ResizeToContent();
+    }
+
+    
+
+    
+    
+    
+    
+    
+    
+    
+    public static void Show(string? path = null)
+    {
+        try
+        {
+            _instance ??= new HashCheckWindow();
+            _instance.BringUp();
+
+            if (!string.IsNullOrEmpty(path)) _ = _instance.LoadFileAsync(path!);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Exception("hash-check", ex, "打开哈希校验窗口");
+        }
+    }
+
+    
+    public static void CloseForExit()
+    {
+        var w = _instance;
+        _instance = null;
+        try { w?.Close(); } catch { }
+    }
+
+    
+
+    private void Configure()
+    {
+        try
+        {
+            var hwnd = WindowNative.GetWindowHandle(this);
+            _appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(hwnd));
+            _appWindow.Title = "编码 / 哈希校验";
+
+            if (_appWindow.Presenter is OverlappedPresenter p)
+            {
+                p.IsResizable = true;
+                p.IsMaximizable = false;
+                p.IsMinimizable = false;
+            }
+
+            
+            
+            WindowChrome.HideMinimizeMaximizeButtons(hwnd);
+
+            ModernWindow.ApplyTitleBar(this, TitleBarHost, Root);
+
+            
+            BackdropHost.Apply(this, Root, App.Settings.Current.Backdrop);
+            ThemeHost.Apply(Root);
+
+            ApplySize();
+            CenterOnScreen();
+
+            Closed += (_, _) =>
+            {
+                _cts?.Cancel();
+                _instance = null;
+            };
+        }
+        catch (Exception ex)
+        {
+            AppLog.Exception("hash-check", ex, "哈希校验窗口初始化");
+        }
+    }
+
+    private void ApplySize()
+    {
+        if (_appWindow is null) return;
+        try
+        {
+            var scale = Scale();
+            var work = DisplayArea.Primary.WorkArea;
+
+            var maxW = work.Width / scale - 40;
+            var maxH = work.Height / scale - 60;
+
+            var w = Math.Clamp(DefaultWidthDip, 460, Math.Max(460, maxW));
+            var h = Math.Clamp(DefaultHeightDip, 480, Math.Max(480, maxH));
+
+            _appWindow.ResizeClient(new SizeInt32(
+                (int)Math.Round(w * scale), (int)Math.Round(h * scale)));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("hash-check", "哈希校验窗尺寸设置失败：" + ex.Message);
+        }
+    }
+
+    
+    private bool _autoSized;
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    private void ResizeToContent()
+    {
+        if (_autoSized || _appWindow is null) return;
+
+        try
+        {
+            
+            
+            
+            var contentHeight = Math.Max(ContentScroll.ExtentHeight, ContentPanel.ActualHeight);
+            if (contentHeight <= 0) return;   
+
+            
+            if (contentHeight >= ContentScroll.ActualHeight - 1 && ContentPanel.Children.Count > 0)
+            {
+                var sum = 0.0;
+                foreach (var child in ContentPanel.Children)
+                    if (child is FrameworkElement fe) sum += fe.ActualHeight;
+                sum += ContentPanel.Spacing * Math.Max(0, ContentPanel.Children.Count - 1);
+                if (sum > 0) contentHeight = sum;
+            }
+
+            _autoSized = true;
+
+            var scale = Scale();
+            var maxH = DisplayArea.Primary.WorkArea.Height / scale - 60;
+
+            
+            var h = 32 + 4 + contentHeight + 20 + 16;
+            
+            
+            h = Math.Clamp(h, 360, Math.Max(360, maxH));
+
+            _appWindow.ResizeClient(new SizeInt32(
+                (int)Math.Round(DefaultWidthDip * scale), (int)Math.Round(h * scale)));
+            CenterOnScreen();
+
+            AppLog.Step("hash-check", $"窗口按内容定高：内容 {contentHeight:0} → 窗口 {h:0}");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("hash-check", "按内容调整窗口高度失败：" + ex.Message);
+        }
+    }
+
+    private void CenterOnScreen()
+    {
+        if (_appWindow is null) return;
+        try
+        {
+            var work = DisplayArea.Primary.WorkArea;
+            var size = _appWindow.Size;
+            _appWindow.Move(new PointInt32(
+                work.X + Math.Max(0, (work.Width - size.Width) / 2),
+                work.Y + Math.Max(0, (work.Height - size.Height) / 2)));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("hash-check", "哈希校验窗定位失败：" + ex.Message);
+        }
+    }
+
+    private void BringUp()
+    {
+        try
+        {
+            Activate();
+            var hwnd = WindowNative.GetWindowHandle(this);
+            ShowWindow(hwnd, SW_SHOW);
+            SetForegroundWindow(hwnd);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Exception("hash-check", ex, "激活哈希校验窗口");
+        }
+    }
+
+    
+
+    
+    private async void DropZone_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker
+            {
+                ViewMode = PickerViewMode.List,
+                SuggestedStartLocation = PickerLocationId.Downloads,
+            };
+            picker.FileTypeFilter.Add("*");
+
+            
+            
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+
+            var file = await picker.PickSingleFileAsync();
+            if (file is null) return;
+
+            await LoadFileAsync(file.Path);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("hash-check", "选择文件失败：" + ex.Message);
+            DropSub.Text = "选择文件失败：" + ex.Message;
+        }
+    }
+
+    private void DropZone_DragOver(object sender, DragEventArgs e)
+    {
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        DropTitle.Text = "松开鼠标即开始计算";
+    }
+
+    private void DropZone_DragLeave(object sender, DragEventArgs e) => DropTitle.Text = IdleTitle;
+
+    private async void DropZone_Drop(object sender, DragEventArgs e)
+    {
+        try
+        {
+            DropTitle.Text = IdleTitle;
+            if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+
+            var items = await e.DataView.GetStorageItemsAsync();
+            if (items.Count > 0 && items[0] is StorageFile file) await LoadFileAsync(file.Path);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("hash-check", "拖入文件失败：" + ex.Message);
+            DropSub.Text = "拖入的文件读取失败：" + ex.Message;
+        }
+    }
+
+    private async Task LoadFileAsync(string path)
+    {
+        _hashes = new();
+        SetRowsEmpty("计算中…");
+        HashProgress.Visibility = Visibility.Visible;
+        MatchText.Visibility = Visibility.Collapsed;
+
+        _cts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+
+        try
+        {
+            var info = new FileInfo(path);
+            DropTitle.Text = IdleTitle;
+            DropSub.Text = "已选文件，可再拖入新文件重新计算";
+            FileInfo.Visibility = Visibility.Visible;
+            FileInfo.Text = $"{info.Name}（{SizeText(info.Length)}）· {info.FullName}";
+
+            var hashes = await Task.Run(() => FileHash.Compute(path, cts.Token), cts.Token);
+            if (cts.IsCancellationRequested) return;
+
+            _hashes = hashes;
+            foreach (var line in _lines)
+                line.Value = hashes.TryGetValue(line.Name, out var v) && v.Length > 0 ? v : "—";
+        }
+        catch (OperationCanceledException)
+        {
+            
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("hash-check", "计算哈希失败：" + ex.Message);
+            SetRowsEmpty("—");
+            FileInfo.Text = "计算失败：" + ex.Message;
+        }
+        finally
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                HashProgress.Visibility = Visibility.Collapsed;
+                RefreshMatch();
+            }
+        }
+    }
+
+    
+
+    private void Expected_TextChanged(object sender, TextChangedEventArgs e) => RefreshMatch();
+
+    private void RefreshMatch()
+    {
+        var expected = FileHash.Normalize(ExpectedBox.Text);
+        if (expected.Length == 0)
+        {
+            MatchText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        MatchText.Visibility = Visibility.Visible;
+
+        
+        if (_hashes.Count == 0)
+        {
+            var guess = FileHash.GuessAlgorithm(ExpectedBox.Text);
+            MatchText.Text = guess is null
+                ? "已填入校验值，选择文件后自动比对。"
+                : $"已填入 {guess} 校验值（{expected.Length} 位），选择文件后自动比对。";
+            MatchText.Foreground = Res("TextFillColorSecondaryBrush");
+            return;
+        }
+
+        var hit = FileHash.Match(ExpectedBox.Text, _hashes);
+        if (hit is not null)
+        {
+            MatchText.Text = $"✓ 与 {hit} 一致，文件与发布方给出的那份完全相同。";
+            MatchText.Foreground = Res("SystemFillColorSuccessBrush");
+            return;
+        }
+
+        
+        var kind = FileHash.GuessAlgorithm(ExpectedBox.Text);
+        MatchText.Text = kind is null
+            ? "✗ 与上面四种哈希值都不一致。这段文本不像是 MD5 / SHA-1 / SHA-256 / SHA-512，请确认粘的是校验值而不是网址或版本号。"
+            : $"✗ 与上面四种哈希值都不一致。填入的是 {kind} 格式（{expected.Length} 位），请确认文件来源与版本是否对应。";
+        MatchText.Foreground = Res("SystemFillColorCriticalBrush");
+    }
+
+    
+
+    private void CopyLine_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not HashLine line) return;
+        if (line.Value.Length == 0 || line.Value == "—" || line.Value == "计算中…") return;
+
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(line.Value);
+            Clipboard.SetContent(package);
+            AppLog.Step("hash-check", $"已复制 {line.Name} 值");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("hash-check", "复制失败：" + ex.Message);
+        }
+    }
+
+    
+
+    private void SetRowsEmpty(string placeholder)
+    {
+        foreach (var line in _lines) line.Value = placeholder;
+    }
+
+    private Brush Res(string key) => ThemeBrush.Get(Root, key);
+
+    private static string SizeText(long bytes)
+        => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.##} GB"
+         : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0.##} MB"
+         : bytes >= 1L << 10 ? $"{bytes / (double)(1L << 10):0.#} KB"
+         : $"{bytes} B";
+
+    private double Scale()
+    {
+        try
+        {
+            var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
+            return dpi > 0 ? dpi / 96.0 : 1.0;
+        }
+        catch { return 1.0; }
+    }
+
+    
+
+    private const int SW_SHOW = 5;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hWnd);
+}
+
+
+public sealed class HashLine : INotifyPropertyChanged
+{
+    public HashLine(string name) => Name = name;
+
+    
+    public string Name { get; }
+
+    private string _value = "";
+    public string Value
+    {
+        get => _value;
+        set
+        {
+            if (_value == value) return;
+            _value = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}

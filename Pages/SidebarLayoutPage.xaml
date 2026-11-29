@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ClassSoftwareHub.Desktop.Pages.SidebarLayoutPage"
+    NavigationCacheMode="Disabled"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls">
+
+    <!--
+        2026-11-28：侧边栏设置按 Windows 设置的做法分成四页，
+        本页只放分类入口，点进去是真正的页面（Frame 导航，带系统转场，返回用左上角那颗）。
+        ⛔ 不在页面里另做返回按钮；⛔ 不用 Visibility 切面板冒充页面。
+    -->
+
+    <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto"
+                  HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+        <Grid Margin="24,36,24,44">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="1" MaxWidth="960" Spacing="4">
+
+                <TextBlock Text="侧边布局" FontSize="28" FontWeight="Bold" Margin="0,0,0,20" />
+
+                <controls:SettingsCard Header="侧边布局"
+                                       Description="选择侧边栏里放哪些模块。"
+                                       Tag="sidebar-library" IsClickEnabled="True" Click="Category_Click">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE8A0;" />
+                    </controls:SettingsCard.HeaderIcon>
+                </controls:SettingsCard>
+
+                <controls:SettingsCard Header="应用扩展"
+                                       Description="添加应用并分配组合键。"
+                                       Tag="sidebar-apps" IsClickEnabled="True" Click="Category_Click">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE71D;" />
+                    </controls:SettingsCard.HeaderIcon>
+                </controls:SettingsCard>
+
+                <controls:SettingsCard Header="个性化选项"
+                                       Description="位置、大小、显示与动画。"
+                                       Tag="sidebar-look" IsClickEnabled="True" Click="Category_Click">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE790;" />
+                    </controls:SettingsCard.HeaderIcon>
+                </controls:SettingsCard>
+
+                <controls:SettingsCard Header="侧边栏工具设置"
+                                       Description="截图与关机方式。"
+                                       Tag="sidebar-tools" IsClickEnabled="True" Click="Category_Click">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE90F;" />
+                    </controls:SettingsCard.HeaderIcon>
+                </controls:SettingsCard>
+
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>

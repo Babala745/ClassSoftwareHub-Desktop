@@ -1,0 +1,28 @@
+## .NET / VS
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+## 发布产物
+dist/
+publish/
+artifacts/
+*.pdb
+*.nupkg
+
+## 本地设置 / 日志
+settings.json
+crash.log
+
+## GitHub 加速节点密钥（⛔ 绝不入库：本仓库公开。发布时由打包流程从仓库外注入到 exe 同目录）
+gh-node-key.txt
+
+## 其它
+Thumbs.db
+desktop.ini
+.DS_Store
+
+## AI 协作工具的工作目录（本地备份等，不入库）
+.workbuddy/
