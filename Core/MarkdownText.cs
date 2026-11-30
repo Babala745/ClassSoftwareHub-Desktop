@@ -229,7 +229,7 @@ public static class MarkdownText
             if (TryOrderedItem(trimmed, out var marker, out var rest))
             {
                 FlushParagraph();
-                EnsureText().Blocks.Add(MakeListItem(marker + "  ", rest, IndentOf(lines[i]) * 14));
+                EnsureText().Blocks.Add(MakeListItem(marker + "  ", rest, MarkdownTable.IndentOf(lines[i]) * 14));
                 continue;
             }
 
@@ -239,7 +239,7 @@ public static class MarkdownText
                 var bullet = bulletRest.StartsWith("[ ]", StringComparison.Ordinal) ? "☐  "
                     : bulletRest.StartsWith("[x]", StringComparison.OrdinalIgnoreCase) ? "☑  "
                     : "•  ";
-                EnsureText().Blocks.Add(MakeListItem(bullet, TrimTaskBox(bulletRest), IndentOf(lines[i]) * 14));
+                EnsureText().Blocks.Add(MakeListItem(bullet, TrimTaskBox(bulletRest), MarkdownTable.IndentOf(lines[i]) * 14));
                 continue;
             }
 
@@ -414,19 +414,6 @@ public static class MarkdownText
         return text;
     }
 
-    private static int IndentOf(string raw)
-    {
-        var count = 0;
-        foreach (var ch in raw)
-        {
-            if (ch == ' ') count++;
-            else if (ch == '\t') count += 4;
-            else break;
-        }
-
-        return count;
-    }
-
     private static bool TryBulletItem(string trimmed, out string rest)
     {
         rest = "";
@@ -464,24 +451,13 @@ public static class MarkdownText
         => trimmed.Length > 0 && (trimmed[0] == '|' || trimmed[0] == '｜');
 
     
-    private static List<string> SplitRow(string line)
-    {
-        var trimmed = line.Trim().Replace('｜', '|');
-        if (trimmed.StartsWith('|')) trimmed = trimmed[1..];
-        if (trimmed.EndsWith('|')) trimmed = trimmed[..^1];
-
-        var cells = new List<string>();
-        foreach (var part in trimmed.Split('|')) cells.Add(part.Trim());
-        return cells;
-    }
-
     
     
     
     
     private static Border BuildTable(string[] lines, int start, Brush? foreground, out int consumed)
     {
-        var rows = new List<List<string>> { SplitRow(lines[start]) };
+        var rows = new List<List<string>> { MarkdownTable.SplitRow(lines[start]) };
 
         var i = start + 1;
 
@@ -495,7 +471,7 @@ public static class MarkdownText
             var trimmed = lines[i].Trim();
             if (!IsTableLine(trimmed)) break;
 
-            rows.Add(SplitRow(trimmed));
+            rows.Add(MarkdownTable.SplitRow(trimmed));
             i++;
         }
 

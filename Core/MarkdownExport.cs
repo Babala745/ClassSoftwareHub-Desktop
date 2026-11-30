@@ -69,7 +69,7 @@ public static class MarkdownExport
 
             if (trimmed.StartsWith('|'))
             {
-                var cells = SplitRow(trimmed);
+                var cells = MarkdownTable.SplitRow(trimmed);
                 for (var i = 0; i < cells.Count; i++) cells[i] = StripInline(cells[i]);
                 output.AppendLine(string.Join("    ", cells));
                 continue;
@@ -82,14 +82,14 @@ public static class MarkdownExport
             {
                 // 纯文本不要项目符号，只留缩进，粘贴到 Word 或邮件里更干净。
                 var rest = StripInline(trimmed[2..].Trim());
-                var indent = IndentOf(raw);
+                var indent = MarkdownTable.IndentOf(raw);
                 output.AppendLine(new string(' ', indent + 2) + TrimTaskBox(rest));
                 continue;
             }
 
             if (TryOrderedItem(trimmed, out var marker, out var orderedRest))
             {
-                var indent = IndentOf(raw);
+                var indent = MarkdownTable.IndentOf(raw);
                 output.AppendLine(new string(' ', indent) + marker + " " + StripInline(orderedRest));
                 continue;
             }
@@ -281,7 +281,7 @@ public static class MarkdownExport
             if (IsBullet(trimmed))
             {
                 FlushParagraph();
-                var indent = IndentOf(raw) / 2;
+                var indent = MarkdownTable.IndentOf(raw) / 2;
                 if (listMode != "ul" || indent != listIndent)
                 {
                     CloseList();
@@ -340,7 +340,7 @@ public static class MarkdownExport
 
     private static int AppendTable(string[] lines, int start, StringBuilder html)
     {
-        var rows = new List<List<string>> { SplitRow(lines[start]) };
+        var rows = new List<List<string>> { MarkdownTable.SplitRow(lines[start]) };
 
         var i = start + 1;
         if (i < lines.Length && IsTableDivider(lines[i].Trim())) i++;
@@ -349,7 +349,7 @@ public static class MarkdownExport
         {
             var trimmed = lines[i].Trim();
             if (!IsTableLine(trimmed)) break;
-            rows.Add(SplitRow(trimmed));
+            rows.Add(MarkdownTable.SplitRow(trimmed));
             i++;
         }
 
@@ -453,19 +453,6 @@ public static class MarkdownExport
            || trimmed.StartsWith("* ", StringComparison.Ordinal)
            || trimmed.StartsWith("• ", StringComparison.Ordinal);
 
-    private static int IndentOf(string raw)
-    {
-        var count = 0;
-        foreach (var ch in raw)
-        {
-            if (ch == ' ') count++;
-            else if (ch == '\t') count += 4;
-            else break;
-        }
-
-        return count;
-    }
-
     private static bool TryOrderedItem(string line, out string marker, out string rest)
     {
         marker = "";
@@ -499,17 +486,6 @@ public static class MarkdownExport
 
     private static bool IsTableLine(string trimmed)
         => trimmed.Length > 0 && (trimmed[0] == '|' || trimmed[0] == '｜');
-
-    private static List<string> SplitRow(string line)
-    {
-        var trimmed = line.Trim().Replace('｜', '|');
-        if (trimmed.StartsWith('|')) trimmed = trimmed[1..];
-        if (trimmed.EndsWith('|')) trimmed = trimmed[..^1];
-
-        var cells = new List<string>();
-        foreach (var part in trimmed.Split('|')) cells.Add(part.Trim());
-        return cells;
-    }
 
     private static int CountOccurrences(string text, string token)
     {

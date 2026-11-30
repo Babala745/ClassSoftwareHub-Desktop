@@ -48,7 +48,7 @@ public static class MarkdownView
             var raw = lines[i];
             var text = raw.Trim();
             // 列表缩进在被 Trim 之前取，嵌套层级靠它还原（2026-11-28）。
-            var lead = IndentOf(raw);
+            var lead = MarkdownTable.IndentOf(raw);
 
             if (text.Length == 0)
             {
@@ -371,7 +371,7 @@ public static class MarkdownView
     private static int AppendTable(
         StackPanel host, string[] lines, int start, Brush? foreground, double indent, double scale)
     {
-        var rows = new List<List<string>> { SplitRow(lines[start]) };
+        var rows = new List<List<string>> { MarkdownTable.SplitRow(lines[start]) };
         var aligns = new List<TextAlignment>();
 
         var i = start + 1;
@@ -385,7 +385,7 @@ public static class MarkdownView
         {
             var text = lines[i].Trim();
             if (!IsTableRow(text)) break;
-            rows.Add(SplitRow(text));
+            rows.Add(MarkdownTable.SplitRow(text));
             i++;
         }
 
@@ -580,30 +580,6 @@ public static class MarkdownView
         return text;
     }
 
-    private static List<string> SplitRow(string line)
-    {
-        var text = line.Trim().Replace('｜', '|');
-        if (text.StartsWith('|')) text = text[1..];
-        if (text.EndsWith('|')) text = text[..^1];
-
-        var cells = new List<string>();
-        foreach (var part in text.Split('|')) cells.Add(part.Trim());
-        return cells;
-    }
-
-    private static int IndentOf(string raw)
-    {
-        var count = 0;
-        foreach (var ch in raw)
-        {
-            if (ch == ' ') count++;
-            else if (ch == '\t') count += 4;
-            else break;
-        }
-
-        return count;
-    }
-
     /// <summary>两个空格算一层，最多认六层，避免误缩进把内容推得太远。</summary>
     private static double NestedIndent(int leadingSpaces, double scale)
         => Math.Min(leadingSpaces / 2, 6) * 14 * scale;
@@ -613,7 +589,7 @@ public static class MarkdownView
     {
         var result = new List<TextAlignment>();
 
-        foreach (var cell in SplitRow(line))
+        foreach (var cell in MarkdownTable.SplitRow(line))
         {
             var text = cell.Trim();
             var center = text.StartsWith(':') && text.EndsWith(':');
