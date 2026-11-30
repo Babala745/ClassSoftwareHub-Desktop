@@ -2623,7 +2623,12 @@ public sealed partial class MainWindow : Window
         try { Views.FileSearchWindow.CloseForExit(); } catch { }
         try { Views.FreeViewWindow.CloseForExit(); } catch { }
         try { Close(); } catch { }
-        Core.AppLog.Info("exit", "窗口已全部请求关闭");
+
+        // 4.14 兜底：上面显式关了 11 个窗口，但项目还有 20+ 个独立窗口没列全。
+        // 用 Win32 枚举本进程所有顶层窗口并逐个发 WM_CLOSE，把漏掉的也收掉
+        // （不改任何窗口类；正常关闭流程仍由各窗口自己的 Closed 处理）。
+        CloseAllProcessWindows();
+        Core.AppLog.Info("exit", "窗口已全部请求关闭（含 Win32 枚举兜底）");
 
         try { Application.Current.Exit(); }
         catch { Environment.Exit(0); }
@@ -2640,5 +2645,43 @@ public sealed partial class MainWindow : Window
         { IsBackground = true, Name = "csh-exit-watchdog" }.Start();
     }
 
+    /// <summary>
+    /// 退出兜底（4.14，2026-11-30）：枚举本进程的所有顶层窗口，逐个发 WM_CLOSE。
+    /// 补上 FinishExit 里显式列表漏掉的那些独立窗口 —— 不动任何窗口类，
+    /// 各窗口仍走自己的 Closed 处理（不像看门狗那样硬杀）。
+    /// </summary>
+    private static void CloseAllProcessWindows()
+    {
+        try
+        {
+            var pid = GetCurrentProcessId();
+            _ = EnumWindows((hwnd, lparam) =>
+            {
+                GetWindowThreadProcessId(hwnd, out var wpid);
+                if (wpid == pid)
+                    PostMessage(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                return true;   // 继续枚举
+            }, IntPtr.Zero);
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Warn("exit", "枚举关闭窗口失败：" + ex.Message);
+        }
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+    private const uint WM_CLOSE = 0x0010;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern uint GetCurrentProcessId();
 
 }
