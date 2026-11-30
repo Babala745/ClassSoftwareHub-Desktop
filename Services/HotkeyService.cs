@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using ClassSoftwareHub.Desktop.Core;
@@ -277,20 +278,35 @@ public sealed class HotkeyService : IDisposable
             return;
         }
 
-        Bind(HotkeyAction.ShowMain, settings.HotkeyShow);
-        Bind(HotkeyAction.Announce, settings.HotkeyAnnounce);
-        Bind(HotkeyAction.Timer, settings.HotkeyTimer);
-        Bind(HotkeyAction.PptTouch, settings.HotkeyPptTouch);
-        Bind(HotkeyAction.FileSearch, settings.HotkeyFileSearch);
+        // P1-22：先做 CSH 内部冲突自查 —— 两个动作绑同一个组合键时，系统层面会
+        // 把第二个报成「已被其他程序占用」，其实是自己抢自己的键，文案会误导用户。
+        // 用 combo 作 key 记录先到者，后到的直接标为内部冲突并跳过。
+        var seen = new Dictionary<HotkeyCombo, HotkeyAction>();
+
+        Bind(HotkeyAction.ShowMain, settings.HotkeyShow, seen);
+        Bind(HotkeyAction.Announce, settings.HotkeyAnnounce, seen);
+        Bind(HotkeyAction.Timer, settings.HotkeyTimer, seen);
+        Bind(HotkeyAction.PptTouch, settings.HotkeyPptTouch, seen);
+        Bind(HotkeyAction.FileSearch, settings.HotkeyFileSearch, seen);
     }
 
-    private void Bind(HotkeyAction action, string? text)
+    private void Bind(HotkeyAction action, string? text, Dictionary<HotkeyCombo, HotkeyAction> seen)
     {
         if (!HotkeyCombo.TryParse(text, out var combo, out var error))
         {
             _conflicts.Add($"{ActionName(action)}：{error}");
             return;
         }
+
+        // 同一组合键被两个 CSH 动作占用 → 内部冲突，明确报出来
+        if (seen.TryGetValue(combo, out var other))
+        {
+            var comboText = HotkeyCombo.ToText(combo.Modifiers, combo.VirtualKey);
+            _conflicts.Add($"{comboText}（{ActionName(action)}）与「{ActionName(other)}」重复，本程序内部冲突");
+            AppLog.Warn("hotkey", $"{ActionName(action)} 与 {ActionName(other)} 都绑了 {comboText}，跳过");
+            return;
+        }
+        seen[combo] = action;
 
         var id = IdBase + (int)action;
         if (!RegisterHotKey(_hwnd, id, combo.Modifiers | HotkeyCombo.ModNoRepeat, combo.VirtualKey))

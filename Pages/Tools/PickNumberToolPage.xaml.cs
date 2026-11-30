@@ -64,6 +64,11 @@ public sealed partial class PickNumberToolPage : Page
     {
         InitializeComponent();
 
+        // P0-08：朗读姓名开关，从设置读 + 变更落盘
+        SpeakBox.IsChecked = App.Settings.Current.SpeakPickedName;
+        SpeakBox.Checked += (_, _) => { App.Settings.Current.SpeakPickedName = true; App.Settings.Save(); };
+        SpeakBox.Unchecked += (_, _) => { App.Settings.Current.SpeakPickedName = false; App.Settings.Save(); };
+
         // 两侧留白 / 标题行上的滚轮也转给内容区（见 Core/WheelRelay.cs）：
         // 抽取 / 分组两个滚动区互斥，指针压在哪个就转给哪个。
         Core.WheelRelay.Attach(this, DrawView, GroupView);
@@ -73,8 +78,8 @@ public sealed partial class PickNumberToolPage : Page
         _rollTimer.IsRepeating = true;
         _rollTimer.Tick += (_, _) => RollTick();
 
-        // 离开页面把抽号滚动停掉
-        Unloaded += (_, _) => _rollTimer.Stop();
+        // 离开页面把抽号滚动停掉、停掉朗读
+        Unloaded += (_, _) => { _rollTimer.Stop(); Services.NameSpeaker.Stop(); };
 
         foreach (var item in GroupModeItems) GroupModeBox.Items.Add(item);
         GroupModeBox.SelectedIndex = 0;
@@ -498,6 +503,15 @@ public sealed partial class PickNumberToolPage : Page
             // P0-21：每次抽中都累计被点次数（与"不重复"无关，重置记录也不清）
             AccumulatePickCounts(roster ? _pendingNames.Select(n => (object)n)
                                         : _pending.Select(n => (object)n));
+
+            // P0-08：抽中后朗读姓名（号码模式读"第 N 号"）
+            if (SpeakBox.IsChecked == true)
+            {
+                var spoken = roster
+                    ? string.Join("，", _pendingNames)
+                    : string.Join("，", _pending.Select(n => $"第 {n} 号"));
+                _ = Services.NameSpeaker.SpeakAsync(spoken);
+            }
 
             if (NoRepeat)
             {

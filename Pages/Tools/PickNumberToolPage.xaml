@@ -154,6 +154,9 @@
                                                VerticalAlignment="Center" />
                                     <CheckBox x:Name="NoRepeatBox" Content="不重复" MinWidth="0"
                                               VerticalAlignment="Center" />
+                                    <CheckBox x:Name="SpeakBox" Content="朗读姓名" MinWidth="0"
+                                              VerticalAlignment="Center"
+                                              ToolTipService.ToolTip="抽中后用系统中文语音读出姓名（P0-08）" />
                                 </StackPanel>
 
                                 <TextBlock x:Name="PoolStatusText" FontSize="12" Opacity="0.6"

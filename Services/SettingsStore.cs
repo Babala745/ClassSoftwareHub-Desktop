@@ -548,6 +548,9 @@ public sealed class AppSettings
     
     public bool AnnounceSpeakText { get; set; } = true;
 
+    /// <summary>抽号后朗读被抽中的姓名（P0-08，2026-11-29）。</summary>
+    public bool SpeakPickedName { get; set; }
+
     
     
     

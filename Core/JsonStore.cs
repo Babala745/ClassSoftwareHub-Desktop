@@ -48,8 +48,29 @@ public static class JsonStore
         }
         catch (Exception ex)
         {
-            AppLog.Warn("store", $"读取 {fileName} 失败，用默认值：{ex.Message}");
+            // P2-34 Fail-Closed：JSON 解析 / 读取失败时，先把损坏的原文件留一份
+            // .corrupt 备份，再返回默认值。否则下次 Save 会用空默认值覆盖掉它，
+            // 课堂名单等数据就永久丢了（异常断电后的真实事故场景）。
+            TryPreserveCorrupt(fileName);
+            AppLog.Warn("store", $"读取 {fileName} 失败，用默认值（原文件已另存 .corrupt）：{ex.Message}");
             return fallback();
+        }
+    }
+
+    /// <summary>把损坏的存档另存为 .corrupt（带时间戳，不覆盖旧的备份）。失败不影响主流程。</summary>
+    private static void TryPreserveCorrupt(string fileName)
+    {
+        try
+        {
+            var path = PathOf(fileName);
+            if (!File.Exists(path)) return;
+            var backup = $"{path}.corrupt.{DateTime.Now:yyyyMMdd-HHmmss}";
+            File.Copy(path, backup, overwrite: false);
+            AppLog.Warn("store", $"损坏存档已备份：{backup}");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("store", $"备份损坏存档失败：{ex.Message}");
         }
     }
 
