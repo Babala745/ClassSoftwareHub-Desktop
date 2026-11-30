@@ -789,488 +789,248 @@ public sealed class SettingsStore
     
     
     
+    // ══════════ 侧边栏模块历史迁移（P2-11 数据驱动化，2026-11-30）══════════
+    //
+    // 每个 revision 的历史动作各不相同（插入位置、删除、替换、过滤），无法用统一参数表达，
+    // 所以这里用「版本号 → 一个对 list 操作的委托」的表：骨架（取 list / 写回 / try-catch /
+    // 设 revision / changed）统一，只有每块真正不同的那几行留在各自的委托里。
+    // ⚠️ 语义与原 16 个 if 块逐条等价：
+    //   - 委托返回的字符串 = 该块成功时额外的 Info 日志（无则 null）。
+    //   - 失败日志用 failPrefix + ex.Message（原文案保留）。
+    //   - 写回统一放在骨架里：list 没变时 ToArray() 内容相同，替换数组引用不影响任何行为。
+    private sealed record SidebarMigration(int Revision, string FailPrefix, Func<List<string>, AppSettings, string?> Apply);
+
+    private static readonly SidebarMigration[] SidebarMigrations =
+    {
+        // rev1：volume 插到第一个 Action 前（没有就末尾）
+        new(1, "补侧边栏新模块失败: ", (list, _) =>
+        {
+            if (list.Contains("volume")) return null;
+            var at = list.FindIndex(id => Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
+            if (at < 0) list.Add("volume");
+            else list.Insert(at, "volume");
+            return null;
+        }),
+
+        // rev2：brightness 插到 volume 后，否则第一个 Action 前/末尾
+        new(2, "补侧边栏新模块失败: ", (list, _) =>
+        {
+            if (list.Contains("brightness")) return null;
+            var at = list.IndexOf("volume");
+            if (at >= 0) list.Insert(at + 1, "brightness");
+            else
+            {
+                at = list.FindIndex(id => Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
+                if (at < 0) list.Add("brightness");
+                else list.Insert(at, "brightness");
+            }
+            return null;
+        }),
+
+        // rev4：下线虚拟键盘
+        new(4, "清理下线模块失败: ", (list, _) =>
+        {
+            var removed = list.RemoveAll(id => id is "keyboard");
+            return removed > 0 ? $"侧边栏清单已剔除 {removed} 个下线模块（虚拟键盘）" : null;
+        }),
+
+        // rev5：taskmgr/security/clipboard 依次插到第一个 Action 前，at 递增
+        new(5, "补侧边栏新模块失败: ", (list, _) =>
+        {
+            var at = list.FindIndex(id => Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
+            foreach (var id in new[] { "taskmgr", "security", "clipboard" })
+            {
+                if (list.Contains(id)) continue;
+                if (at < 0) { list.Add(id); at = list.Count; }
+                else { list.Insert(at, id); at++; }
+            }
+            return null;
+        }),
+
+        // rev6：killseewo 插到最后一个 Action 后（没有就末尾）
+        new(6, "补侧边栏新模块失败: ", (list, _) =>
+        {
+            if (list.Contains("killseewo")) return null;
+            var last = list.FindLastIndex(id => Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
+            if (last < 0) list.Add("killseewo");
+            else list.Insert(last + 1, "killseewo");
+            return null;
+        }),
+
+        // rev7：subject-tools 插到第一个「非 Palette/Page/Window」前
+        new(7, "补侧边栏新模块失败: ", (list, _) =>
+        {
+            if (list.Contains("subject-tools")) return null;
+            var at = list.FindIndex(id =>
+            {
+                var kind = Data.SidebarModules.Find(id)?.Kind;
+                return kind is not (Data.SidebarModuleKinds.Palette
+                    or Data.SidebarModuleKinds.Page
+                    or Data.SidebarModuleKinds.Window);
+            });
+            if (at < 0) list.Add("subject-tools");
+            else list.Insert(at, "subject-tools");
+            return null;
+        }),
+
+        // rev8：subject-tools 替换为三个学科工具，再补缺
+        new(8, "补侧边栏新模块失败: ", (list, _) =>
+        {
+            string[] wanted = { "subject-function", "subject-equation", "subject-chemistry" };
+            var legacy = list.IndexOf("subject-tools");
+            if (legacy >= 0)
+            {
+                list.RemoveAt(legacy);
+                list.InsertRange(legacy, wanted.Where(id => !list.Contains(id)));
+            }
+            foreach (var id in wanted)
+            {
+                if (list.Contains(id)) continue;
+                var at = list.FindIndex(x =>
+                {
+                    var kind = Data.SidebarModules.Find(x)?.Kind;
+                    return kind is not (Data.SidebarModuleKinds.Palette
+                        or Data.SidebarModuleKinds.Page
+                        or Data.SidebarModuleKinds.Window);
+                });
+                if (at < 0) list.Add(id);
+                else list.Insert(at, id);
+            }
+            return null;
+        }),
+
+        // rev9：shutdown 插到 cancelshutdown 前（没有就末尾）
+        new(9, "补侧边栏新模块失败: ", (list, _) =>
+        {
+            if (list.Contains("shutdown")) return null;
+            var at = list.IndexOf("cancelshutdown");
+            if (at < 0) list.Add("shutdown");
+            else list.Insert(at, "shutdown");
+            return null;
+        }),
+
+        // rev10：历史纯赋值空块（原样保留）
+        new(10, "补侧边栏新模块失败: ", (_, __) => null),
+
+        // rev11：过滤掉已从 SidebarModules 删除的 id
+        new(11, "清理侧边栏模块失败: ", (list, _) =>
+        {
+            var kept = list.Where(id => Data.SidebarModules.Find(id) is not null).ToList();
+            if (kept.Count == list.Count) return null;
+            Log($"清理侧边栏存档里已删除的模块：{string.Join(", ", list.Except(kept))}");
+            list.Clear();
+            list.AddRange(kept);
+            return null;
+        }),
+
+        // rev12：explorer/run/osk/lock 插到第一个 Action 前 + 补 ppttouch
+        new(12, "补侧边栏新模块失败: ", (list, _) =>
+        {
+            var at = list.FindIndex(id => Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
+            foreach (var id in new[] { "explorer", "run", "osk", "lock" })
+            {
+                if (list.Contains(id)) continue;
+                if (at < 0) { list.Add(id); at = list.Count; }
+                else { list.Insert(at, id); at++; }
+            }
+            if (!list.Contains("ppttouch")) list.Add("ppttouch");
+            return null;
+        }),
+
+        // rev13：quickmenu 拆回四颗入口 + ppttouch（仅当 quickmenu 存在）
+        new(13, "收拾侧边栏「快捷入口」失败: ", (list, _) =>
+        {
+            var at = list.IndexOf("quickmenu");
+            if (at < 0) return null;
+            list.RemoveAt(at);
+            var slot = at;
+            foreach (var id in new[] { "explorer", "run", "osk", "lock" })
+            {
+                if (list.Contains(id)) continue;
+                list.Insert(slot, id);
+                slot++;
+            }
+            if (!list.Contains("ppttouch")) list.Add("ppttouch");
+            return "侧边栏清单已从「快捷入口」拆回四颗入口 + PPT 触控";
+        }),
+
+        // rev14：有 pinned-apps 数据时插到开头
+        new(14, "补侧边栏快捷应用模块失败: ", (list, current) =>
+        {
+            if (current.PinnedApps is { Count: > 0 } && !list.Contains("pinned-apps"))
+                list.Insert(0, "pinned-apps");
+            return null;
+        }),
+
+        // rev15：tool-markdown 插到最后一个 Window 后（没有就开头）
+        new(15, "补侧边栏 Markdown 模块失败: ", (list, _) =>
+        {
+            if (list.Contains("tool-markdown")) return null;
+            var at = list.FindLastIndex(id =>
+                Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Window);
+            if (at < 0) list.Insert(0, "tool-markdown");
+            else list.Insert(at + 1, "tool-markdown");
+            return null;
+        }),
+
+        // rev16：tool-qrcode 插到 tool-markdown 后（没有就末尾）
+        new(16, "补侧边栏二维码模块失败: ", (list, _) =>
+        {
+            if (list.Contains("tool-qrcode")) return null;
+            var at = list.IndexOf("tool-markdown");
+            if (at >= 0) list.Insert(at + 1, "tool-qrcode");
+            else list.Add("tool-qrcode");
+            return null;
+        }),
+
+        // rev17：file-search 插到最后一个 Window 后（没有就开头）
+        new(17, "补侧边栏文件快搜模块失败: ", (list, _) =>
+        {
+            if (list.Contains("file-search")) return null;
+            var at = list.FindLastIndex(id =>
+                Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Window);
+            if (at < 0) list.Insert(0, "file-search");
+            else list.Insert(at + 1, "file-search");
+            return null;
+        }),
+
+        // rev18：free-view 插到 file-search 后，否则最后一个 Window 后/开头
+        new(18, "补侧边栏自由视角模块失败: ", (list, _) =>
+        {
+            if (list.Contains("free-view")) return null;
+            var at = list.IndexOf("file-search");
+            if (at >= 0) list.Insert(at + 1, "free-view");
+            else
+            {
+                at = list.FindLastIndex(id =>
+                    Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Window);
+                if (at < 0) list.Insert(0, "free-view");
+                else list.Insert(at + 1, "free-view");
+            }
+            return null;
+        }),
+    };
+
     private void EnsureNewSidebarModules()
     {
         var changed = false;
-
-        if (Current.SidebarModulesRevision < 1)
+        foreach (var migration in SidebarMigrations)
         {
+            if (Current.SidebarModulesRevision >= migration.Revision) continue;
+
             try
             {
                 var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-
-                if (!list.Contains("volume"))
-                {
-                    var at = list.FindIndex(id => Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
-                    if (at < 0) list.Add("volume");
-                    else list.Insert(at, "volume");
-                    Current.SidebarModuleIds = list.ToArray();
-                }
+                var info = migration.Apply(list, Current);
+                Current.SidebarModuleIds = list.ToArray();   // 统一写回（list 没变时内容相同）
+                if (info is not null) Log(info);
             }
             catch (Exception ex)
             {
-                Log($"补侧边栏新模块失败: {ex.Message}");
+                Log(migration.FailPrefix + ex.Message);
             }
 
-            Current.SidebarModulesRevision = 1;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 2)
-        {
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-
-                if (!list.Contains("brightness"))
-                {
-                    var at = list.IndexOf("volume");                       
-                    if (at >= 0) list.Insert(at + 1, "brightness");
-                    else
-                    {
-                        at = list.FindIndex(id => Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
-                        if (at < 0) list.Add("brightness");
-                        else list.Insert(at, "brightness");
-                    }
-                    Current.SidebarModuleIds = list.ToArray();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏新模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 2;
-            changed = true;
-        }
-
-        
-        
-        
-        if (Current.SidebarModulesRevision < 4)
-        {
-            
-            
-            
-            
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-
-                var removed = list.RemoveAll(id => id is "keyboard");
-                if (removed > 0)
-                {
-                    Current.SidebarModuleIds = list.ToArray();
-                    Log($"侧边栏清单已剔除 {removed} 个下线模块（虚拟键盘）");
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"清理下线模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 4;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 5)
-        {
-            
-            
-            
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-                var at = list.FindIndex(id => Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
-
-                foreach (var id in new[] { "taskmgr", "security", "clipboard" })
-                {
-                    if (list.Contains(id)) continue;            
-                    if (at < 0) { list.Add(id); at = list.Count; }
-                    else { list.Insert(at, id); at++; }
-                }
-
-                Current.SidebarModuleIds = list.ToArray();
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏新模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 5;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 6)
-        {
-            
-            
-            
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-
-                if (!list.Contains("killseewo"))
-                {
-                    var last = list.FindLastIndex(id => Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
-                    if (last < 0) list.Add("killseewo");
-                    else list.Insert(last + 1, "killseewo");
-
-                    Current.SidebarModuleIds = list.ToArray();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏新模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 6;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 7)
-        {
-            
-            
-            
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-
-                if (!list.Contains("subject-tools"))
-                {
-                    var at = list.FindIndex(id =>
-                    {
-                        var kind = Data.SidebarModules.Find(id)?.Kind;
-                        return kind is not (Data.SidebarModuleKinds.Palette
-                            or Data.SidebarModuleKinds.Page
-                            or Data.SidebarModuleKinds.Window);
-                    });
-
-                    if (at < 0) list.Add("subject-tools");
-                    else list.Insert(at, "subject-tools");
-
-                    Current.SidebarModuleIds = list.ToArray();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏新模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 7;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 8)
-        {
-            
-            
-            
-            
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-                string[] wanted = { "subject-function", "subject-equation", "subject-chemistry" };
-
-                var legacy = list.IndexOf("subject-tools");
-                if (legacy >= 0)
-                {
-                    list.RemoveAt(legacy);
-                    list.InsertRange(legacy, wanted.Where(id => !list.Contains(id)));
-                }
-
-                foreach (var id in wanted)
-                {
-                    if (list.Contains(id)) continue;
-
-                    var at = list.FindIndex(x =>
-                    {
-                        var kind = Data.SidebarModules.Find(x)?.Kind;
-                        return kind is not (Data.SidebarModuleKinds.Palette
-                            or Data.SidebarModuleKinds.Page
-                            or Data.SidebarModuleKinds.Window);
-                    });
-
-                    if (at < 0) list.Add(id);
-                    else list.Insert(at, id);
-                }
-
-                Current.SidebarModuleIds = list.ToArray();
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏新模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 8;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 9)
-        {
-            
-            
-            
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-
-                if (!list.Contains("shutdown"))
-                {
-                    var at = list.IndexOf("cancelshutdown");
-                    if (at < 0) list.Add("shutdown");
-                    else list.Insert(at, "shutdown");
-
-                    Current.SidebarModuleIds = list.ToArray();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏新模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 9;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 10)
-        {
-            
-            
-            
-            
-            
-            Current.SidebarModulesRevision = 10;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 11)
-        {
-            
-            
-            
-            
-            
-            
-            
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-                var kept = list.Where(id => Data.SidebarModules.Find(id) is not null).ToList();
-
-                if (kept.Count != list.Count)
-                {
-                    Log($"清理侧边栏存档里已删除的模块：{string.Join(", ", list.Except(kept))}");
-                    Current.SidebarModuleIds = kept.ToArray();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"清理侧边栏模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 11;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 12)
-        {
-            
-            
-            
-            
-            
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-
-                var at = list.FindIndex(id => Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
-                foreach (var id in new[] { "explorer", "run", "osk", "lock" })
-                {
-                    if (list.Contains(id)) continue;            
-                    if (at < 0) { list.Add(id); at = list.Count; }
-                    else { list.Insert(at, id); at++; }
-                }
-
-                if (!list.Contains("ppttouch")) list.Add("ppttouch");
-
-                Current.SidebarModuleIds = list.ToArray();
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏新模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 12;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 13)
-        {
-            
-            
-            
-            
-            
-            
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-                var at = list.IndexOf("quickmenu");
-
-                if (at >= 0)
-                {
-                    list.RemoveAt(at);
-
-                    var slot = at;
-                    foreach (var id in new[] { "explorer", "run", "osk", "lock" })
-                    {
-                        if (list.Contains(id)) continue;
-                        list.Insert(slot, id);
-                        slot++;
-                    }
-
-                    if (!list.Contains("ppttouch")) list.Add("ppttouch");
-
-                    Current.SidebarModuleIds = list.ToArray();
-                    Log("侧边栏清单已从「快捷入口」拆回四颗入口 + PPT 触控");
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"收拾侧边栏「快捷入口」失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 13;
-            changed = true;
-        }
-
-        if (Current.SidebarModulesRevision < 14)
-        {
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-                if (Current.PinnedApps is { Count: > 0 } && !list.Contains("pinned-apps"))
-                {
-                    list.Insert(0, "pinned-apps");
-                    Current.SidebarModuleIds = list.ToArray();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏快捷应用模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 14;
-            changed = true;
-        }
-
-        // 2026-11-21：Markdown 写作进侧边栏，排在其它独立窗口模块之后。
-        if (Current.SidebarModulesRevision < 15)
-        {
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-                if (!list.Contains("tool-markdown"))
-                {
-                    var at = list.FindLastIndex(id =>
-                        Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Window);
-
-                    if (at < 0) list.Insert(0, "tool-markdown");
-                    else list.Insert(at + 1, "tool-markdown");
-
-                    Current.SidebarModuleIds = list.ToArray();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏 Markdown 模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 15;
-            changed = true;
-        }
-
-        // 2026-11-21：二维码分享也进侧边栏，与 Markdown 一样是独立窗口。
-        if (Current.SidebarModulesRevision < 16)
-        {
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-                if (!list.Contains("tool-qrcode"))
-                {
-                    var at = list.IndexOf("tool-markdown");
-                    if (at >= 0) list.Insert(at + 1, "tool-qrcode");
-                    else list.Add("tool-qrcode");
-
-                    Current.SidebarModuleIds = list.ToArray();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏二维码模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 16;
-            changed = true;
-        }
-
-        
-        // 2026-11-28：文件快搜进侧边栏，与其它独立窗口模块并排。
-        if (Current.SidebarModulesRevision < 17)
-        {
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-                if (!list.Contains("file-search"))
-                {
-                    var at = list.FindLastIndex(id =>
-                        Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Window);
-
-                    if (at < 0) list.Insert(0, "file-search");
-                    else list.Insert(at + 1, "file-search");
-
-                    Current.SidebarModuleIds = list.ToArray();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏文件快搜模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 17;
-            changed = true;
-        }
-
-        // 2026-11-28：自由视角进侧边栏，排在文件快搜后面（独立窗口）。
-        if (Current.SidebarModulesRevision < 18)
-        {
-            try
-            {
-                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
-                if (!list.Contains("free-view"))
-                {
-                    var at = list.IndexOf("file-search");
-                    if (at >= 0) list.Insert(at + 1, "free-view");
-                    else
-                    {
-                        at = list.FindLastIndex(id =>
-                            Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Window);
-
-                        if (at < 0) list.Insert(0, "free-view");
-                        else list.Insert(at + 1, "free-view");
-                    }
-
-                    Current.SidebarModuleIds = list.ToArray();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"补侧边栏自由视角模块失败: {ex.Message}");
-            }
-
-            Current.SidebarModulesRevision = 18;
+            Current.SidebarModulesRevision = migration.Revision;
             changed = true;
         }
 
