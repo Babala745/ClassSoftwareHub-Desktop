@@ -683,4 +683,87 @@ public sealed partial class ToolSidebarWindow : Window
         var hidden = App.Settings.Current.SidebarFooterHidden ?? Array.Empty<string>();
         return SidebarFooterKeys.All.Count(k => !hidden.Contains(k));
     }
+    private void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        var pinned = !App.Settings.Current.SidebarPinned;
+        App.Settings.Current.SidebarPinned = pinned;
+        App.Settings.Save();
+
+        _idle.Stop();                       
+        UpdatePinVisual();
+        Touch();                            
+        Log(pinned ? "常驻：开" : "常驻：关");
+    }
+
+    private void UpdatePinVisual()
+    {
+        try
+        {
+            var pinned = App.Settings.Current.SidebarPinned;
+            if (_pinIcon is not null)
+            {
+                _pinIcon.Glyph = pinned ? "\uE840" : "\uE718";      
+
+                if (pinned)
+                {
+                    _pinIcon.Foreground = new SolidColorBrush(AccentColor());
+                }
+                else
+                {
+                    
+                    
+                    
+                    
+                    
+                    _pinIcon.ClearValue(FontIcon.ForegroundProperty);
+                }
+            }
+
+            if (PinButton is not null)
+                ToolTipService.SetToolTip(PinButton, pinned
+                    ? "常驻中：展开后不会自动收起（再点一下松开）"
+                    : "常驻：展开后不自动收起（手动点「收起」还是能收）");
+        }
+        catch (Exception ex)
+        {
+            Log("常驻外观更新失败: " + ex.Message);
+        }
+    }
+
+    private void Reset_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsDual)
+        {
+            if (IsFreeMode) App.Settings.Current.SidebarFreeEdge = "right";
+            else App.Settings.Current.SidebarEdge = "right";
+        }
+
+        App.Settings.Current.SidebarPosRatio = -1;
+        App.Settings.Save();
+
+        
+        ApplySetting();
+        Partner()?.SnapToSetting();
+        Touch();
+    }
+
+    private void Hide_Click(object sender, RoutedEventArgs e)
+    {
+        App.Settings.Current.SidebarEnabled = false;
+        App.Settings.Save();
+        HideSidebar();                                    
+    }
+
+    private void OpenApp_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            App.MainWindow?.ShowFromTray();
+        }
+        catch (Exception ex)
+        {
+            Log("打开主界面失败: " + ex.Message);
+        }
+    }
+
 }

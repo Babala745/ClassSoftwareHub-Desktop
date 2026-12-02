@@ -364,13 +364,6 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
-    private void SnapToSetting()
-    {
-        ApplyEdgeLayout();
-        ApplySize();
-        MoveToEdge();
-    }
-
     
 
     
@@ -423,18 +416,6 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
-    private void HideSelf()
-    {
-        if (!_visible) return;
-        StopSlide();
-        _visible = false;
-
-        
-        VolumeFlyoutGroup.CloseAll();
-
-        try { ShowWindow(WindowNative.GetWindowHandle(this), SW_HIDE); } catch { }
-    }
-
     
     
     
@@ -456,12 +437,6 @@ public sealed partial class ToolSidebarWindow : Window
     /// <summary>程序化展开侧边栏（无障碍 / 自动化）。</summary>
     /// <summary>程序化收起侧边栏（无障碍 / 自动化）。</summary>
     /// <summary>程序化切换展开/收起（无障碍 / 自动化）。</summary>
-    public static void ToggleForAutomation()
-    {
-        try { foreach (var w in SyncInstances()) w.ToggleExpanded(); }
-        catch (Exception ex) { Core.AppLog.Exception("sidebar", ex, "程序化切换侧边栏"); }
-    }
-
 
     
     
@@ -478,99 +453,16 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
-    private void Pin_Click(object sender, RoutedEventArgs e)
-    {
-        var pinned = !App.Settings.Current.SidebarPinned;
-        App.Settings.Current.SidebarPinned = pinned;
-        App.Settings.Save();
-
-        _idle.Stop();                       
-        UpdatePinVisual();
-        Touch();                            
-        Log(pinned ? "常驻：开" : "常驻：关");
-    }
-
-    
-    private void UpdatePinVisual()
-    {
-        try
-        {
-            var pinned = App.Settings.Current.SidebarPinned;
-            if (_pinIcon is not null)
-            {
-                _pinIcon.Glyph = pinned ? "\uE840" : "\uE718";      
-
-                if (pinned)
-                {
-                    _pinIcon.Foreground = new SolidColorBrush(AccentColor());
-                }
-                else
-                {
-                    
-                    
-                    
-                    
-                    
-                    _pinIcon.ClearValue(FontIcon.ForegroundProperty);
-                }
-            }
-
-            if (PinButton is not null)
-                ToolTipService.SetToolTip(PinButton, pinned
-                    ? "常驻中：展开后不会自动收起（再点一下松开）"
-                    : "常驻：展开后不自动收起（手动点「收起」还是能收）");
-        }
-        catch (Exception ex)
-        {
-            Log("常驻外观更新失败: " + ex.Message);
-        }
-    }
-
     
     
     
     
-    private void Reset_Click(object sender, RoutedEventArgs e)
-    {
-        if (!IsDual)
-        {
-            if (IsFreeMode) App.Settings.Current.SidebarFreeEdge = "right";
-            else App.Settings.Current.SidebarEdge = "right";
-        }
-
-        App.Settings.Current.SidebarPosRatio = -1;
-        App.Settings.Save();
-
-        
-        ApplySetting();
-        Partner()?.SnapToSetting();
-        Touch();
-    }
-
-    
-    private void Hide_Click(object sender, RoutedEventArgs e)
-    {
-        App.Settings.Current.SidebarEnabled = false;
-        App.Settings.Save();
-        HideSidebar();                                    
-    }
-
     
     
     
     
-    private void OpenApp_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            App.MainWindow?.ShowFromTray();
-        }
-        catch (Exception ex)
-        {
-            Log("打开主界面失败: " + ex.Message);
-        }
-    }
-
+    
+    
     
     
     
@@ -749,8 +641,6 @@ public sealed partial class ToolSidebarWindow : Window
     /// 切换 BodyArea 的行列归属。四种形态共用一块 Grid，只改坐标与行列数，
     /// 不搬运控件，避免滚动位置和焦点丢失（2026-11-22）。
     /// </summary>
-    private void SetPaneDivider(Thickness thickness) => SoftwarePane.BorderThickness = thickness;
-
     
     
     
@@ -836,50 +726,6 @@ public sealed partial class ToolSidebarWindow : Window
     }
 
     
-    private void ApplyScrollLimit()
-    {
-        try
-        {
-            if (!_expanded) return;
-            var scale = Scale();
-            var work = DisplayArea.Primary.WorkArea;
-
-            if (IsFlat)
-            {
-                var chrome = 12 + 24;                                    
-                ToolsScroll.MaxWidth = Math.Max(120, work.Width / scale - 32 - chrome);
-                ToolsScroll.MaxHeight = double.PositiveInfinity;
-                ToolsScroll.MinHeight = 0;                               
-            }
-            else
-            {
-                var title = TitleRow.Visibility == Visibility.Visible ? 26 : 0;
-                
-                
-                var fn = VisibleFooterCount();
-                var fcols = Math.Max(1, Math.Min(Columns, fn));
-                var frows = fn > 0 ? (int)Math.Ceiling(fn / (double)fcols) : 0;
-                var footer = frows > 0 ? frows * FooterButtonH + (frows - 1) * 2 : 0;
-
-                // 快捷应用摆在工具上方时，上面那条要单独留出高度（按实际行数，最多三行）。
-                var above = TopSoftwareBarHeight();
-
-                var chrome = title + 7 + footer + 17 + 9 + above;
-                var max = Math.Max(120, ExpandedLimits().H - chrome);
-                ToolsScroll.MaxHeight = max;
-                
-                
-                
-                ToolsScroll.MinHeight = !HeightAuto && Columns <= 1 ? max : 0;
-                ToolsScroll.MaxWidth = double.PositiveInfinity;
-            }
-        }
-        catch (Exception ex)
-        {
-            Log("算滚动范围失败: " + ex.Message);
-        }
-    }
-
 
     
     
@@ -912,12 +758,6 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
-    private void RefreshWindowShape()
-    {
-        try { ApplyRoundRegion(_expanded ? PlannedSize() : CollapsedSize()); }
-        catch (Exception ex) { Log("刷新窗口形状失败: " + ex.Message); }
-    }
-
     
     
     

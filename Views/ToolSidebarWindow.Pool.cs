@@ -176,4 +176,22 @@ public sealed partial class ToolSidebarWindow : Window
         SetFooterImageButton(OpenAppButton, "打开应用", flat);
         UpdatePinVisual();
     }
+    private void HideSelf()
+    {
+        if (!_visible) return;
+        StopSlide();
+        _visible = false;
+
+        
+        VolumeFlyoutGroup.CloseAll();
+
+        try { ShowWindow(WindowNative.GetWindowHandle(this), SW_HIDE); } catch { }
+    }
+
+    public static void ToggleForAutomation()
+    {
+        try { foreach (var w in SyncInstances()) w.ToggleExpanded(); }
+        catch (Exception ex) { Core.AppLog.Exception("sidebar", ex, "程序化切换侧边栏"); }
+    }
+
 }

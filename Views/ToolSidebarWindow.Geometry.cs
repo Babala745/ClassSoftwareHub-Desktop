@@ -734,4 +734,63 @@ public sealed partial class ToolSidebarWindow : Window
             Log("贴边失败: " + ex.Message);
         }
     }
+    private void SetPaneDivider(Thickness thickness) => SoftwarePane.BorderThickness = thickness;
+
+    private void ApplyScrollLimit()
+    {
+        try
+        {
+            if (!_expanded) return;
+            var scale = Scale();
+            var work = DisplayArea.Primary.WorkArea;
+
+            if (IsFlat)
+            {
+                var chrome = 12 + 24;                                    
+                ToolsScroll.MaxWidth = Math.Max(120, work.Width / scale - 32 - chrome);
+                ToolsScroll.MaxHeight = double.PositiveInfinity;
+                ToolsScroll.MinHeight = 0;                               
+            }
+            else
+            {
+                var title = TitleRow.Visibility == Visibility.Visible ? 26 : 0;
+                
+                
+                var fn = VisibleFooterCount();
+                var fcols = Math.Max(1, Math.Min(Columns, fn));
+                var frows = fn > 0 ? (int)Math.Ceiling(fn / (double)fcols) : 0;
+                var footer = frows > 0 ? frows * FooterButtonH + (frows - 1) * 2 : 0;
+
+                // 快捷应用摆在工具上方时，上面那条要单独留出高度（按实际行数，最多三行）。
+                var above = TopSoftwareBarHeight();
+
+                var chrome = title + 7 + footer + 17 + 9 + above;
+                var max = Math.Max(120, ExpandedLimits().H - chrome);
+                ToolsScroll.MaxHeight = max;
+                
+                
+                
+                ToolsScroll.MinHeight = !HeightAuto && Columns <= 1 ? max : 0;
+                ToolsScroll.MaxWidth = double.PositiveInfinity;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("算滚动范围失败: " + ex.Message);
+        }
+    }
+
+    private void RefreshWindowShape()
+    {
+        try { ApplyRoundRegion(_expanded ? PlannedSize() : CollapsedSize()); }
+        catch (Exception ex) { Log("刷新窗口形状失败: " + ex.Message); }
+    }
+
+    private void SnapToSetting()
+    {
+        ApplyEdgeLayout();
+        ApplySize();
+        MoveToEdge();
+    }
+
 }
