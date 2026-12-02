@@ -235,8 +235,8 @@ public sealed partial class ToolSidebarWindow : Window
     {
         try
         {
-            var hwnd = WindowNative.GetWindowHandle(this);
-            if (hwnd != IntPtr.Zero && GetWindowRect(hwnd, out var r))
+            if (_hwnd == IntPtr.Zero) _hwnd = WindowNative.GetWindowHandle(this);
+            if (_hwnd != IntPtr.Zero && GetWindowRect(_hwnd, out var r))
                 return new PointInt32(r.Left, r.Top);
         }
         catch { }
@@ -244,21 +244,7 @@ public sealed partial class ToolSidebarWindow : Window
         return _appWindow?.Position ?? new PointInt32(0, 0);
     }
 
-    private double DpiScaleOf()
-    {
-        try
-        {
-            var hwnd = WindowNative.GetWindowHandle(this);
-            if (hwnd != IntPtr.Zero)
-            {
-                var dpi = GetDpiForWindow(hwnd);
-                if (dpi > 0) return dpi / 96.0;
-            }
-        }
-        catch { }
-
-        return 1.0;
-    }
+    private double DpiScaleOf() => Scale();
 
     private void FollowPartner(int myY, int myHeight)
     {
@@ -512,10 +498,14 @@ public sealed partial class ToolSidebarWindow : Window
 
     private double Scale()
     {
+        // 性能缓存：句柄与 DPI scale 建窗后不变，拖拽每帧读缓存，不再逐帧 P/Invoke。
+        if (_cachedScale > 0) return _cachedScale;
         try
         {
-            var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
-            return dpi > 0 ? dpi / 96.0 : 1.0;
+            if (_hwnd == IntPtr.Zero) _hwnd = WindowNative.GetWindowHandle(this);
+            var dpi = GetDpiForWindow(_hwnd);
+            _cachedScale = dpi > 0 ? dpi / 96.0 : 1.0;
+            return _cachedScale;
         }
         catch { return 1.0; }
     }

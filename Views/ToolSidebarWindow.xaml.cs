@@ -62,6 +62,11 @@ public sealed partial class ToolSidebarWindow : Window
 
     private AppWindow? _appWindow;
 
+    // 性能缓存（2026-11-30）：窗口句柄整个生命周期不变；DPI scale 在建窗后即定。
+    // 拖拽时每帧原来要两次 P/Invoke 现算，现在读缓存。
+    private IntPtr _hwnd;
+    private double _cachedScale;
+
     public static Windows.Graphics.RectInt32? CurrentRect => RectOfInstance(AnchorInstance());
 
     private ToolSidebarWindow(string edge)
