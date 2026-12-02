@@ -25,18 +25,39 @@ namespace ClassSoftwareHub.Desktop.Views;
 
 public sealed partial class ToolSidebarWindow : Window
 {
+    private bool _pressed;
+
+    private bool _dragging;
+
+    private POINT _dragStart;
+
+    private PointInt32 _dragOrigin;
+
+    private double _pressInWindowDipX;
+
+    private double _pressInWindowDipY;
+
+    private bool _useSnapToFinger;
+
+    private int _pressOffsetPx;
+
+    private int _pressOffsetPy;
+
+    private bool _loggedSource;
+
+    private int _lastTargetX;
+
+    private int _lastTargetY;
+
+    private int _dragSamples;
+
     private void Strip_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
         if (_appWindow is null) return;
-        StopSlide();                                     
+        StopSlide();
         _dragOrigin = _appWindow.Position;
         _dragging = false;
 
-        
-        
-        
-        
-        
         _useSnapToFinger = !IsMousePointer(e);
         if (_useSnapToFinger)
         {
@@ -44,14 +65,13 @@ public sealed partial class ToolSidebarWindow : Window
             _pressInWindowDipX = press.X;
             _pressInWindowDipY = press.Y;
 
-            
             var pressScale = DpiScaleOf();
             _pressOffsetPx = (int)Math.Round(press.X * pressScale);
             _pressOffsetPy = (int)Math.Round(press.Y * pressScale);
         }
         else
         {
-            PointerScreenPoint(e, out _dragStart);       
+            PointerScreenPoint(e, out _dragStart);
         }
 
         _pressed = true;
@@ -74,8 +94,7 @@ public sealed partial class ToolSidebarWindow : Window
 
         if (_useSnapToFinger)
         {
-            
-            
+
             if (TryGetPointerScreenPoint(e, out var abs))
             {
                 LogSource("系统指针坐标(绝对)");
@@ -84,14 +103,7 @@ public sealed partial class ToolSidebarWindow : Window
             }
             else
             {
-                
-                
-                
-                
-                
-                
-                
-                
+
                 LogSource("窗口相对·绝对推算");
                 var scale = DpiScaleOf();
                 var cur = e.GetCurrentPoint(Root).Position;
@@ -111,13 +123,11 @@ public sealed partial class ToolSidebarWindow : Window
 
         if (!_dragging && Math.Abs(targetX - _dragOrigin.X) + Math.Abs(targetY - _dragOrigin.Y) < 8)
         {
-            return;                                      
+            return;
         }
 
         _dragging = true;
 
-        
-        
         if (IsDual) targetX = _dragOrigin.X;
 
         if (targetX == _lastTargetX && targetY == _lastTargetY) { e.Handled = true; return; }
@@ -126,11 +136,6 @@ public sealed partial class ToolSidebarWindow : Window
 
         _appWindow.Move(new PointInt32(targetX, targetY));
 
-        
-        
-        
-        
-        
         {
             var wa = DisplayArea.Primary.WorkArea;
             var flatEdge = _edge is "top" or "bottom";
@@ -141,8 +146,6 @@ public sealed partial class ToolSidebarWindow : Window
 
             _liveRatio = span <= 0 ? 0.5 : Math.Clamp(alongPos / (double)span, 0, 1);
 
-            
-            
             // ⚠️ 用 Debug 而不是 Info：拖动时指针事件 60~120Hz，
             //    每帧一条 Info 会每秒往磁盘写几十次（同步 IO，UI 直接卡住）。
             Core.AppLog.Trace("sidebar",
@@ -150,7 +153,6 @@ public sealed partial class ToolSidebarWindow : Window
                 $"target=({targetX},{targetY})");
         }
 
-        
         if (IsDual) FollowPartner(targetY, _appWindow.Size.Height);
 
         e.Handled = true;
@@ -180,8 +182,8 @@ public sealed partial class ToolSidebarWindow : Window
             var id = e.Pointer.PointerId;
             if (id == 0) return false;
             if (!GetPointerInfo(id, out var info)) return false;
-            if (info.pointerId != id) return false;                     
-            if (info.pointerType != 2 && info.pointerType != 3) return false;   
+            if (info.pointerId != id) return false;
+            if (info.pointerType != 2 && info.pointerType != 3) return false;
             if (info.ptPixelLocation.X == 0 && info.ptPixelLocation.Y == 0) return false;
 
             pt = new POINT(info.ptPixelLocation.X, info.ptPixelLocation.Y);
@@ -241,7 +243,7 @@ public sealed partial class ToolSidebarWindow : Window
         }
         else
         {
-            Expand();                                      
+            Expand();
         }
 
         e.Handled = true;
@@ -265,7 +267,7 @@ public sealed partial class ToolSidebarWindow : Window
             string edge;
             if (IsDual)
             {
-                edge = _edge;                            
+                edge = _edge;
             }
             else
             {
@@ -276,51 +278,35 @@ public sealed partial class ToolSidebarWindow : Window
 
                 if (IsFreeMode)
                 {
-                    App.Settings.Current.SidebarFreeEdge = edge;    
+                    App.Settings.Current.SidebarFreeEdge = edge;
                 }
                 else
                 {
-                    
+
                     if (edge is "top" or "bottom") edge = dl <= dr ? "left" : "right";
                     App.Settings.Current.SidebarEdge = edge;
                 }
             }
 
-            
-            
-            
-            
             App.Settings.Current.SidebarPosRatio = _liveRatio;
             App.Settings.Save();
 
-            
-            
-            
-            
             if (edge != _edge)
             {
                 Log("换边: " + _edge + " → " + edge);
 
-                
-                
-                
-                
-                
                 var flatNew = edge is "top" or "bottom";
                 var alongNow = flatNew ? cx - work.X : cy - work.Y;
                 var mineNow = flatNew ? Math.Max(1, _appWindow?.Size.Width ?? 1) : Math.Max(1, _appWindow?.Size.Height ?? 1);
                 var spanNow = Math.Max(0, (flatNew ? work.Width : work.Height) - mineNow);
                 var newRatio = spanNow <= 0 ? 0.5 : Math.Clamp(alongNow / (double)spanNow, 0, 1);
 
-                
-                
                 ApplySetting(edge, newRatio);
                 return;
             }
 
             SnapToSetting();
 
-            
             Partner()?.SnapToSetting();
         }
         catch (Exception ex)

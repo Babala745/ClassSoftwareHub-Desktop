@@ -25,6 +25,18 @@ namespace ClassSoftwareHub.Desktop.Views;
 
 public sealed partial class ToolSidebarWindow : Window
 {
+    /// <summary>「应用在工具上方」时一行实际多高，建栏时量出（2026-11-28）。</summary>
+    private double _topBarRowH;
+
+    /// <summary>同上，应用共占几行，用来判断有没有超过行数上限。</summary>
+    private int _topBarRows;
+
+    private FontIcon? _foldIcon;
+
+    private FontIcon? _pinIcon;
+
+    private static ImageSource? _appIconImage;
+
     private static bool HasPinnedApps
     {
         get
@@ -527,15 +539,9 @@ public sealed partial class ToolSidebarWindow : Window
             var m = SidebarModules.Find(id);
             if (m is null) return;
 
-            
             if (m.Kind == SidebarModuleKinds.Action)
             {
-                
-                
-                
-                
-                
-                
+
                 if (m.Id == "security")
                 {
                     ShowSecurityFlyout(b);
@@ -548,16 +554,12 @@ public sealed partial class ToolSidebarWindow : Window
                     return;
                 }
 
-                
-                
-                
                 var asks = TeachingActions.AsksFirst(m.Id);
                 var hint = TeachingActions.Run(m.Id);
 
                 if (hint is { Length: > 0 })
                 {
-                    
-                    
+
                     SuppressAutoCollapse = true;
                     var lines = hint.Split('\n', StringSplitOptions.RemoveEmptyEntries);
                     var title = lines.Length > 0 ? lines[0].Trim() : hint;
@@ -565,11 +567,9 @@ public sealed partial class ToolSidebarWindow : Window
 
                     var confirmed = false;
 
-                    
-                    
                     ShowConfirmFlyout(b, title, body, asks ? "确定关闭" : "知道了", () =>
                     {
-                        if (!asks) return;                 
+                        if (!asks) return;
                         confirmed = true;
                         SuppressAutoCollapse = false;
                         TeachingActions.ConfirmPending(m.Id);
@@ -577,14 +577,11 @@ public sealed partial class ToolSidebarWindow : Window
                     },
                     onClosed: () =>
                     {
-                        
-                        
+
                         if (!confirmed) TeachingActions.RefocusPrevious();
                     },
                     dangerStyle: asks);
 
-                    
-                    
                 }
                 else
                 {
@@ -594,7 +591,6 @@ public sealed partial class ToolSidebarWindow : Window
                 return;
             }
 
-            
             if (m.Kind == SidebarModuleKinds.Panel)
             {
                 if (m.Id == "brightness") ToggleBrightness();
@@ -602,13 +598,13 @@ public sealed partial class ToolSidebarWindow : Window
                 return;
             }
 
-            Collapse();                                        
+            Collapse();
             if (m.Kind == SidebarModuleKinds.Page && m.Page is not null)
-                App.MainWindow?.OpenToolSettings(m.Page);      
+                App.MainWindow?.OpenToolSettings(m.Page);
             else if (m.Kind == SidebarModuleKinds.Window)
-                OpenModuleWindow(m);                           
+                OpenModuleWindow(m);
             else
-                ToolPaletteWindow.ShowTool(m.Id);              
+                ToolPaletteWindow.ShowTool(m.Id);
         }
         catch (Exception ex)
         {
@@ -634,7 +630,6 @@ public sealed partial class ToolSidebarWindow : Window
                     return;
                 }
 
-                
                 Log($"模块 {m.Id} 的窗口没有 public static Show()，已退回学科工具窗");
             }
             catch (Exception ex)
@@ -667,7 +662,7 @@ public sealed partial class ToolSidebarWindow : Window
             var path = EmbeddedAssets.ExtractToCache("AppIcon-512.png", "app-icon.png");
             if (string.IsNullOrEmpty(path)) return null;
             var bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-            bmp.DecodePixelWidth = 64;          
+            bmp.DecodePixelWidth = 64;
             bmp.UriSource = new Uri(path);
             _appIconImage = bmp;
         }
@@ -689,9 +684,9 @@ public sealed partial class ToolSidebarWindow : Window
         App.Settings.Current.SidebarPinned = pinned;
         App.Settings.Save();
 
-        _idle.Stop();                       
+        _idle.Stop();
         UpdatePinVisual();
-        Touch();                            
+        Touch();
         Log(pinned ? "常驻：开" : "常驻：关");
     }
 
@@ -702,7 +697,7 @@ public sealed partial class ToolSidebarWindow : Window
             var pinned = App.Settings.Current.SidebarPinned;
             if (_pinIcon is not null)
             {
-                _pinIcon.Glyph = pinned ? "\uE840" : "\uE718";      
+                _pinIcon.Glyph = pinned ? "\uE840" : "\uE718";
 
                 if (pinned)
                 {
@@ -710,11 +705,7 @@ public sealed partial class ToolSidebarWindow : Window
                 }
                 else
                 {
-                    
-                    
-                    
-                    
-                    
+
                     _pinIcon.ClearValue(FontIcon.ForegroundProperty);
                 }
             }
@@ -741,7 +732,6 @@ public sealed partial class ToolSidebarWindow : Window
         App.Settings.Current.SidebarPosRatio = -1;
         App.Settings.Save();
 
-        
         ApplySetting();
         Partner()?.SnapToSetting();
         Touch();
@@ -751,7 +741,7 @@ public sealed partial class ToolSidebarWindow : Window
     {
         App.Settings.Current.SidebarEnabled = false;
         App.Settings.Save();
-        HideSidebar();                                    
+        HideSidebar();
     }
 
     private void OpenApp_Click(object sender, RoutedEventArgs e)

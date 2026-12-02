@@ -23,266 +23,52 @@ using WinRT.Interop;
 
 namespace ClassSoftwareHub.Desktop.Views;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed partial class ToolSidebarWindow : Window
 {
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    private const int CollapsedThicknessDip = 20;        
-    private const int CollapsedLengthDip = 110;          
-    private const int CollapsedCompactThicknessDip = 12; 
-    private const int CollapsedCompactLengthDip = 72;    
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
+    private const int CollapsedThicknessDip = 20;
+    private const int CollapsedLengthDip = 110;
+    private const int CollapsedCompactThicknessDip = 12;
+    private const int CollapsedCompactLengthDip = 72;
+
     private const int CollapsedEdgeGapDip = 6;
 
-    
     private const int MaxCollapsedGapDip = 24;
 
-    
-    
-    
-    
-    private const int PanelThicknessDip = 92;       
-    
-    
-    
-    
-    private const int PanelLengthDip = 450;         
-    private const int PanelThicknessFlatDip = 112;  
-    private const int PanelLengthFlatDip = 470;     
+    private const int PanelThicknessDip = 92;
 
-    
+    private const int PanelLengthDip = 450;
+    private const int PanelThicknessFlatDip = 112;
+    private const int PanelLengthFlatDip = 470;
+
     public const double MinHeightRatio = 0.45;
     public const double MaxHeightRatio = 0.95;
-    
+
     public const double DefaultHeightRatio = 0.75;
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     private const double CollapseSlideMs = 190;
 
-    
-    
-    
-    
-    
-    
-    
     private const int FooterBaseDip = 94;
 
-    
-    
-    
-    
-    
-    
-    
     private const int PanelThicknessFlatBareDip = 72;
 
-    
-    
-    
-    private const int FooterFlatButtonWidthDip = 104;   
-    private const int FooterFlatSpacingDip = 8;         
-    private const int FlatRowPadDip = 24;               
+    private const int FooterFlatButtonWidthDip = 104;
+    private const int FooterFlatSpacingDip = 8;
+    private const int FlatRowPadDip = 24;
 
-    
-    
-    
-    
-    
-    
-    
-    
     private static readonly Dictionary<string, ToolSidebarWindow> _pool = new();
 
-    
     private readonly string _edge;
 
     private AppWindow? _appWindow;
-    private bool _expanded;
 
-    
-    
-    
-    
-    
-    
-    
-    private double _liveRatio = -1;
-
-    private int _collapseEpoch;                            
-    private bool _shownOnce;
-    private bool _visible;
-
-    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _idle;
-
-    
-    private EventHandler<object>? _slideFrame;
-
-    
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _slideWatchdog;
-
-    
-    
-    private Windows.Graphics.RectInt32? _restRect;
-
-    
-    
-    
-    
-    private int _slideEpoch;
-
-    
-    /// <summary>「应用在工具上方」时一行实际多高，建栏时量出（2026-11-28）。</summary>
-    private double _topBarRowH;
-
-    /// <summary>同上，应用共占几行，用来判断有没有超过行数上限。</summary>
-    private int _topBarRows;
-
-    
-    private Flyout? _confirmFlyout;
-
-    
-    private Flyout? _securityFlyout;
-
-    
-    private Flyout? _pptFlyout;
-
-    
-    private FontIcon? _foldIcon;
-
-    
-    private FontIcon? _pinIcon;
-
-    
-    
-    
-    
-    
-    
-    
-    private static DateTime _suppressUntil = DateTime.MinValue;
-
-    
-    private const int SuppressMaxSeconds = 15;
-
-    
-    
-    
-    
-    
-    
-    
-    
     public static Windows.Graphics.RectInt32? CurrentRect => RectOfInstance(AnchorInstance());
-
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    private bool _pressed;
-    private bool _dragging;
-    private POINT _dragStart;
-    private PointInt32 _dragOrigin;
-    private double _pressInWindowDipX;        
-    private double _pressInWindowDipY;
-    private bool _useSnapToFinger;            
-    private int _pressOffsetPx;               
-    private int _pressOffsetPy;
-    private bool _loggedSource;               
-    private int _lastTargetX;                 
-    private int _lastTargetY;
-    private int _dragSamples;                 
 
     private ToolSidebarWindow(string edge)
     {
         _edge = edge;
         InitializeComponent();
 
-        
         _idle = DispatcherQueue.CreateTimer();
         _idle.Interval = TimeSpan.FromSeconds(10);
         _idle.IsRepeating = false;
@@ -294,52 +80,6 @@ public sealed partial class ToolSidebarWindow : Window
         Closed += (_, _) => Core.AppLog.Info("exit", $"侧边栏 Closed edge={_edge}");
     }
 
-    
-
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     public static bool IsSidebarVisible
     {
         get
@@ -349,52 +89,6 @@ public sealed partial class ToolSidebarWindow : Window
         }
     }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     private static int BarWidth => CompactBody ? 58 : PanelThicknessDip;
 
     /// <summary>
@@ -406,73 +100,18 @@ public sealed partial class ToolSidebarWindow : Window
     /// 软件栏额外占的宽度：只有「贴左右边 + 软件栏在左」时才另起一列。
     /// 摆在上方或横条时都跟工具同宽，不再加宽面板。
     /// </summary>
-    
+
     /// <summary>横条模式的高度上限。实际高度由内容量出来，这个只是封顶。</summary>
     private const int FlatMaxThicknessDip = 240;
 
     /// <summary>「应用在工具上方」最多占三行，再多在栏内滚动。</summary>
     private const int TopSoftwareMaxRows = 3;
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-
     // ── 程序化控制入口（本地 API / 自动化用）─────────────────
     /// <summary>程序化展开侧边栏（无障碍 / 自动化）。</summary>
     /// <summary>程序化收起侧边栏（无障碍 / 自动化）。</summary>
     /// <summary>程序化切换展开/收起（无障碍 / 自动化）。</summary>
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     /// <summary>
     /// 软件栏三种排法：贴左右边·左侧是一整列，贴左右边·上方是一整行，
     /// 贴上下边是夹在工具与操作按钮之间的一整行（2026-11-22 Nick 定）。
@@ -496,177 +135,23 @@ public sealed partial class ToolSidebarWindow : Window
     /// 快捷应用的图标。走 shell 取图标而不是文件缩略图 ——
     /// 开始菜单里的 .lnk 用缩略图接口多半取不到，只剩一个通用字形（2026-11-22）。
     /// </summary>
-    
-    
-    
-    
-    
-    
-    
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-
-    
-    
-    
-    
     /// <summary>
     /// 收起边条时把浮层全部收掉（锚点按钮在展开面板里，面板一藏浮层就成了孤儿）。
     /// ⚠️ 确认面板放最后：其它浮层关闭时会检查"确认面板是否已接管"。
     /// </summary>
-    
-    
-    
-    
-    
-    
-    
-    
-    
 
-    
-    
-    
-    
-    
-    
-
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     /// <summary>
     /// 拖动过程中的采样日志（原来每帧一条，会把磁盘写爆）。
     /// ⛔ 现在只在 <see cref="LogDragEnd"/> 里汇总记一条。
     /// </summary>
     /// <summary>拖动结束时记一条汇总（这才是排查问题真正需要的信息）。</summary>
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-
-    
     /// <summary>
     /// 切换 BodyArea 的行列归属。四种形态共用一块 Grid，只改坐标与行列数，
     /// 不搬运控件，避免滚动位置和焦点丢失（2026-11-22）。
     /// </summary>
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    private static ImageSource? _appIconImage;
 
-    
-    
-    
-    
-    
     private (string Key, Button Btn)[] FooterItems() => new (string, Button)[]
     {
         (SidebarFooterKeys.Fold, FoldButton),
@@ -676,21 +161,6 @@ public sealed partial class ToolSidebarWindow : Window
         (SidebarFooterKeys.OpenApp, OpenAppButton),
     };
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     /// <summary>
     /// 横条模式的高度：工具行 + 快捷应用行 + 分隔线 + 操作按钮行，量出来为准。
     /// 从前是按固定厚度给的，软件栏挪成独立一行后就量不准了（2026-11-22）。
@@ -699,14 +169,12 @@ public sealed partial class ToolSidebarWindow : Window
     /// 量展开面板的期望高度。软件栏在左时它占满整列、不参与定高，
     /// 量之前先把高度压到 0；否则应用一多面板就跟着长高（2026-11-28）。
     /// </summary>
-    
-    
-    
+
     private (double W, double H) ExpandedLimits()
     {
         var scale = Scale();
         var work = DisplayArea.Primary.WorkArea;
-        var workW = work.Width / scale - 32;          
+        var workW = work.Width / scale - 32;
         var workH = work.Height / scale - 32;
 
         if (IsFlat)
@@ -716,68 +184,12 @@ public sealed partial class ToolSidebarWindow : Window
             return (Math.Min(workW, wantLen), Math.Min(workH, FlatMaxThicknessDip));
         }
 
-        
-        
-        
         var cols = Columns;
         var wantW = (cols > 1 ? cols * CellWidth + (cols - 1) * ToolGap + 12 : BarWidth) + SoftwareBarWidth;
         var maxH = cols > 1 ? workH : workH * SingleColumnMaxHeightRatio;
         return (Math.Min(workW, wantW), maxH);
     }
 
-    
-
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-
-    
-    
     private static void Log(string message)
     {
         try

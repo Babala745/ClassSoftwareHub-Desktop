@@ -25,6 +25,12 @@ namespace ClassSoftwareHub.Desktop.Views;
 
 public sealed partial class ToolSidebarWindow : Window
 {
+    private Flyout? _confirmFlyout;
+
+    private Flyout? _securityFlyout;
+
+    private Flyout? _pptFlyout;
+
     private void ShowConfirmFlyout(Button? anchor, string title, string? body, string okText, Action onConfirm,
                                    Action? onClosed = null, bool dangerStyle = true)
     {
@@ -64,7 +70,6 @@ public sealed partial class ToolSidebarWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Right,
             };
 
-            
             if (dangerStyle)
             {
                 var cancel = new Button { Content = "取消", FontSize = 13, MinWidth = 76, Padding = new Thickness(0, 6, 0, 6) };
@@ -75,7 +80,7 @@ public sealed partial class ToolSidebarWindow : Window
             var danger = new Button { Content = okText, FontSize = 13, MinWidth = 88, Padding = new Thickness(0, 6, 0, 6) };
             if (dangerStyle)
             {
-                
+
                 var red = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
                 var redHover = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xD1, 0x43, 0x35));
                 var redPressed = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xA8, 0x22, 0x16));
@@ -99,24 +104,21 @@ public sealed partial class ToolSidebarWindow : Window
 
             var flyout = new Flyout
             {
-                ShouldConstrainToRootBounds = false,     
+                ShouldConstrainToRootBounds = false,
                 Placement = ConfirmPlacement(),
                 Content = panel,
             };
             flyout.Closed += (_, _) =>
             {
                 if (ReferenceEquals(_confirmFlyout, flyout)) _confirmFlyout = null;
-                SuppressAutoCollapse = false;            
+                SuppressAutoCollapse = false;
                 try { onClosed?.Invoke(); } catch (Exception ex) { Log("确认面板收尾失败: " + ex.Message); }
 
-                
-                
                 CollapseAfterPopupsClosed();
             };
             danger.Click += (_, _) =>
             {
-                
-                
+
                 try { onConfirm(); } catch (Exception ex) { Log("确认动作失败: " + ex.Message); }
                 flyout.Hide();
             };
@@ -127,7 +129,6 @@ public sealed partial class ToolSidebarWindow : Window
             flyout.ShowAt(target, new FlyoutShowOptions { Placement = flyout.Placement });
             Log($"确认面板：原生 Flyout 已弹出（标题={title} 锚点={(target as FrameworkElement)?.Name} 方位={flyout.Placement}）");
 
-            
             var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ =>
             {
@@ -144,7 +145,7 @@ public sealed partial class ToolSidebarWindow : Window
         catch (Exception ex)
         {
             Log("确认面板弹出失败: " + ex.Message);
-            SuppressAutoCollapse = false;            
+            SuppressAutoCollapse = false;
         }
     }
 
@@ -184,8 +185,6 @@ public sealed partial class ToolSidebarWindow : Window
                 Margin = new Thickness(12, 8, 12, 6),
             });
 
-            
-            
             void SwitchRow(string title, string note, bool initial, Func<bool, bool> apply)
             {
                 var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
@@ -207,8 +206,6 @@ public sealed partial class ToolSidebarWindow : Window
                     VerticalAlignment = VerticalAlignment.Center,
                 };
 
-                
-                
                 var ready = false;
                 toggle.Toggled += (_, _) =>
                 {
@@ -239,7 +236,7 @@ public sealed partial class ToolSidebarWindow : Window
 
             var flyout = new Flyout
             {
-                ShouldConstrainToRootBounds = false,     
+                ShouldConstrainToRootBounds = false,
                 Placement = ConfirmPlacement(),
                 Content = panel,
             };
@@ -247,17 +244,15 @@ public sealed partial class ToolSidebarWindow : Window
             {
                 if (ReferenceEquals(_pptFlyout, flyout)) _pptFlyout = null;
 
-                
-                
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (_confirmFlyout is not null) return;     
+                    if (_confirmFlyout is not null) return;
                     SuppressAutoCollapse = false;
                     CollapseAfterPopupsClosed();
                 });
             };
 
-            SuppressAutoCollapse = true;                
+            SuppressAutoCollapse = true;
             _pptFlyout = flyout;
             flyout.ShowAt(anchor, new FlyoutShowOptions { Placement = flyout.Placement });
             Log("PPT 触控：菜单已弹出");
@@ -313,7 +308,6 @@ public sealed partial class ToolSidebarWindow : Window
                     VerticalAlignment = VerticalAlignment.Center,
                 });
 
-                
                 var item = new Button
                 {
                     Content = row,
@@ -333,15 +327,14 @@ public sealed partial class ToolSidebarWindow : Window
                 panel.Children.Add(item);
             }
 
-            
             Item("\uE72E", "锁定电脑", () => TeachingActions.Begin("lock"));
             Item("\uE748", "切换用户", () => TeachingActions.Begin("switchuser"));
-            
+
             Item("\uE7E8", "注销…", () => BeginLogout(anchor));
 
             var flyout = new Flyout
             {
-                ShouldConstrainToRootBounds = false,     
+                ShouldConstrainToRootBounds = false,
                 Placement = ConfirmPlacement(),
                 Content = panel,
             };
@@ -349,22 +342,15 @@ public sealed partial class ToolSidebarWindow : Window
             {
                 if (ReferenceEquals(_securityFlyout, flyout)) _securityFlyout = null;
 
-                
-                
-                
-                
-                
-                
-                
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (_confirmFlyout is not null) return;     
+                    if (_confirmFlyout is not null) return;
                     SuppressAutoCollapse = false;
                     CollapseAfterPopupsClosed();
                 });
             };
 
-            SuppressAutoCollapse = true;                
+            SuppressAutoCollapse = true;
             _securityFlyout = flyout;
             flyout.ShowAt(anchor, new FlyoutShowOptions { Placement = flyout.Placement });
             Log("安全选项：菜单已弹出");

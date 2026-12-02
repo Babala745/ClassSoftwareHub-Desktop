@@ -25,6 +25,24 @@ namespace ClassSoftwareHub.Desktop.Views;
 
 public sealed partial class ToolSidebarWindow : Window
 {
+    private bool _expanded;
+
+    private int _collapseEpoch;
+
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _idle;
+
+    private EventHandler<object>? _slideFrame;
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _slideWatchdog;
+
+    private Windows.Graphics.RectInt32? _restRect;
+
+    private int _slideEpoch;
+
+    private static DateTime _suppressUntil = DateTime.MinValue;
+
+    private const int SuppressMaxSeconds = 15;
+
     private static int CollapsedGapDip
     {
         get
@@ -56,7 +74,7 @@ public sealed partial class ToolSidebarWindow : Window
             try
             {
                 if (!w._visible || !w._expanded) continue;
-                if (w._confirmFlyout is not null || w._securityFlyout is not null || w._pptFlyout is not null) continue;  
+                if (w._confirmFlyout is not null || w._securityFlyout is not null || w._pptFlyout is not null) continue;
                 if (App.Settings.Current.SidebarPinned) continue;
                 w.Collapse();
             }
@@ -71,7 +89,7 @@ public sealed partial class ToolSidebarWindow : Window
             try
             {
                 if (!w._expanded) continue;
-                w.Collapse(animate: false);               
+                w.Collapse(animate: false);
             }
             catch { }
         }
@@ -98,7 +116,6 @@ public sealed partial class ToolSidebarWindow : Window
 
             var hwnd = WindowNative.GetWindowHandle(this);
 
-            
             HoldOpaqueForTransition();
 
             if (!_shownOnce)
@@ -108,22 +125,20 @@ public sealed partial class ToolSidebarWindow : Window
             }
             else
             {
-                
+
                 ShowWindow(hwnd, SW_SHOW);
                 SetForegroundWindow(hwnd);
             }
 
             _visible = true;
-            Collapse(animate: false);                      
+            Collapse(animate: false);
 
             if (_appWindow?.Presenter is OverlappedPresenter p) p.IsAlwaysOnTop = true;
 
             MoveToEdge();
-            
-            
-            
+
             WindowChrome.RemoveBorder(hwnd, rounded: _expanded, dark: Root.ActualTheme == ElementTheme.Dark);
-            RefreshWindowShape();                          
+            RefreshWindowShape();
         }
         catch (Exception ex)
         {
@@ -159,7 +174,7 @@ public sealed partial class ToolSidebarWindow : Window
         }
         catch
         {
-            ApplyPanelBrush();       
+            ApplyPanelBrush();
         }
     }
 
@@ -183,25 +198,19 @@ public sealed partial class ToolSidebarWindow : Window
 
     private void Expand()
     {
-        StopSlide();                                      
-        _collapseEpoch++;                                 
+        StopSlide();
+        _collapseEpoch++;
         _expanded = true;
         ResetPanelOpacity();
 
-        
-        
         HoldOpaqueForTransition();
 
         CollapsedView.Visibility = Visibility.Collapsed;
         ExpandedView.Visibility = Visibility.Visible;
-        
-        Panel.BorderThickness = new Thickness(1);
-        ApplyScrollLimit();                               
 
-        
-        
-        
-        
+        Panel.BorderThickness = new Thickness(1);
+        ApplyScrollLimit();
+
         SlideInFromEdge();
         Touch();
     }
@@ -211,47 +220,33 @@ public sealed partial class ToolSidebarWindow : Window
         // ⚠️ 收起时把浮层一并收掉：锚点按钮在展开面板里，面板一藏浮层就成了孤儿。
         CloseSidebarFlyouts();
 
-        StopSlide();                                      
+        StopSlide();
         _idle.Stop();
 
-        
-        
         if (!_expanded || ExpandedView.Visibility != Visibility.Visible || !animate)
         {
             FinishCollapse();
             return;
         }
 
-        _expanded = false;                                
+        _expanded = false;
         var epoch = ++_collapseEpoch;
-        
+
         if (SlideOutToEdge(() => { if (epoch == _collapseEpoch) FinishCollapse(fadeIn: true); })) return;
-        FinishCollapse();                                 
+        FinishCollapse();
     }
 
     private void FinishCollapse(bool fadeIn = false)
     {
         if (_expanded) return;
 
-        
         if (fadeIn) SetPanelOpacity(0f);
 
-        
-        
-        
         Panel.BorderThickness = new Thickness(0);
 
         ExpandedView.Visibility = Visibility.Collapsed;
         CollapsedView.Visibility = Visibility.Visible;
 
-        
-        
-        
-        
-        
-        
-        
-        
         PointInt32? slideFrom = null, slideTo = null;
         try
         {
@@ -260,17 +255,17 @@ public sealed partial class ToolSidebarWindow : Window
                 var size = CollapsedSize();
                 var pos = EdgePosition(size.Width, size.Height);
                 var startPos = fadeIn
-                    ? OutwardOffset(pos, (IsFlat ? size.Height : size.Width) + 2)   
+                    ? OutwardOffset(pos, (IsFlat ? size.Height : size.Width) + 2)
                     : pos;
 
                 _appWindow.MoveAndResize(new RectInt32(startPos.X, startPos.Y, size.Width, size.Height));
-                ApplyRoundRegion(size);                    
+                ApplyRoundRegion(size);
 
                 if (fadeIn)
                 {
                     slideFrom = startPos;
                     slideTo = pos;
-                    _restRect = new Windows.Graphics.RectInt32(pos.X, pos.Y, size.Width, size.Height);  
+                    _restRect = new Windows.Graphics.RectInt32(pos.X, pos.Y, size.Width, size.Height);
                 }
             }
         }
@@ -312,14 +307,14 @@ public sealed partial class ToolSidebarWindow : Window
 
             var fade = compositor.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(1f, 1f, compositor.CreateCubicBezierEasingFunction(
-                new Vector2(0.2f, 0f), new Vector2(0f, 1f)));      
+                new Vector2(0.2f, 0f), new Vector2(0f, 1f)));
             fade.Duration = TimeSpan.FromMilliseconds(ms);
             visual.StartAnimation("Opacity", fade);
         }
         catch (Exception ex)
         {
             Log("抓手淡入失败: " + ex.Message);
-            ResetPanelOpacity();                            
+            ResetPanelOpacity();
         }
     }
 
@@ -331,13 +326,8 @@ public sealed partial class ToolSidebarWindow : Window
             {
                 if (_expanded || _appWindow is null) return;
 
-                
-                
-                
                 if (_slideFrame is not null) return;
 
-                
-                
                 var size = CollapsedSize();
                 var pos = EdgePosition(size.Width, size.Height);
                 var now = _appWindow.Size;
@@ -359,7 +349,7 @@ public sealed partial class ToolSidebarWindow : Window
     private void Touch()
     {
         if (!_expanded || _pressed) return;
-        if (App.Settings.Current.SidebarPinned) return;    
+        if (App.Settings.Current.SidebarPinned) return;
         _idle.Stop();
         _idle.Start();
     }
@@ -369,21 +359,17 @@ public sealed partial class ToolSidebarWindow : Window
     private void SlideInFromEdge()
     {
         if (_appWindow is null) return;
-        StopSlide();                                     
+        StopSlide();
 
-        var size = PlannedSize();                        
+        var size = PlannedSize();
         var finalPos = EdgePosition(size.Width, size.Height);
-        _restRect = new Windows.Graphics.RectInt32(finalPos.X, finalPos.Y, size.Width, size.Height);   
+        _restRect = new Windows.Graphics.RectInt32(finalPos.X, finalPos.Y, size.Width, size.Height);
 
-        
-        
         var start = OutwardOffset(finalPos, (int)((IsFlat ? size.Height : size.Width) / 2.0));
 
-        
-        
         try { _appWindow.MoveAndResize(new RectInt32(start.X, start.Y, size.Width, size.Height)); }
         catch (Exception ex) { Log("滑入落位失败: " + ex.Message); }
-        ApplyRoundRegion(size);                           
+        ApplyRoundRegion(size);
 
         TweenWindow(start, finalPos, 220);
     }
@@ -399,10 +385,10 @@ public sealed partial class ToolSidebarWindow : Window
 
         EventHandler<object> onFrame = (_, _) =>
         {
-            if (epoch != _slideEpoch) return;                
+            if (epoch != _slideEpoch) return;
 
             var t = Math.Clamp(sw.Elapsed.TotalMilliseconds / ms, 0, 1);
-            var e = 1 - Math.Pow(1 - t, 3);              
+            var e = 1 - Math.Pow(1 - t, 3);
             var x = (int)Math.Round(from.X + (to.X - from.X) * e);
             var y = (int)Math.Round(from.Y + (to.Y - from.Y) * e);
             _ = SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SwpNoSizeFlag | SwpNoZOrderFlag | SwpNoActivateFlag);
@@ -411,12 +397,11 @@ public sealed partial class ToolSidebarWindow : Window
             StopSlide();
             _ = SetWindowPos(hwnd, IntPtr.Zero, to.X, to.Y, 0, 0, SwpNoSizeFlag | SwpNoZOrderFlag | SwpNoActivateFlag);
             try { _restRect = new Windows.Graphics.RectInt32(to.X, to.Y, _appWindow.Size.Width, _appWindow.Size.Height); } catch { }
-            done?.Invoke();                                  
+            done?.Invoke();
         };
         _slideFrame = onFrame;
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += onFrame;
 
-        
         var watchdog = DispatcherQueue.CreateTimer();
         watchdog.Interval = TimeSpan.FromMilliseconds(ms + 400);
         watchdog.IsRepeating = false;
@@ -440,11 +425,6 @@ public sealed partial class ToolSidebarWindow : Window
         var from = _appWindow.Position;
         var size = _appWindow.Size;
 
-        
-        
-        
-        
-        
         var thickness = IsFlat ? size.Height : size.Width;
         var to = OutwardOffset(from, thickness + 2);
         TweenWindow(from, to, 240, done);
@@ -453,7 +433,7 @@ public sealed partial class ToolSidebarWindow : Window
 
     private void StopSlide()
     {
-        _slideEpoch++;                                    
+        _slideEpoch++;
         if (_slideFrame is not null)
         {
             try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _slideFrame; } catch { }
@@ -496,25 +476,23 @@ public sealed partial class ToolSidebarWindow : Window
 
     private int ExpandedHeight(int dipW, double limitH)
     {
-        
-        
+
         if (!HeightAuto && Columns <= 1) return (int)Math.Round(limitH);
 
         try
         {
             var want = MeasurePanelHeight(dipW);
-            if (want > 1) return (int)Math.Min(Math.Ceiling(want) + 2, limitH);   
+            if (want > 1) return (int)Math.Min(Math.Ceiling(want) + 2, limitH);
         }
         catch (Exception ex)
         {
             Log("量展开面板高度失败: " + ex.Message);
         }
 
-        
         var cols = Math.Max(1, Columns);
         var rows = Math.Max(1, (int)Math.Ceiling(Math.Max(1, _toolButtons.Count) / (double)cols));
         var fn = VisibleFooterCount();
-        
+
         var fcols = Math.Max(1, Math.Min(cols, fn));
         var frows = fn > 0 ? (int)Math.Ceiling(fn / (double)fcols) : 0;
         var above = TopSoftwareBarHeight();

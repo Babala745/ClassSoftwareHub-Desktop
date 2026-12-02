@@ -25,6 +25,10 @@ namespace ClassSoftwareHub.Desktop.Views;
 
 public sealed partial class ToolSidebarWindow : Window
 {
+    private bool _shownOnce;
+
+    private bool _visible;
+
     public static Windows.Graphics.RectInt32? RectOf(string edge)
     {
         if (_pool.TryGetValue(edge, out var w) && w._visible) return RectOfInstance(w);
@@ -36,8 +40,7 @@ public sealed partial class ToolSidebarWindow : Window
         if (w?._appWindow is null) return null;
         try
         {
-            
-            
+
             if (w._slideFrame is not null && w._restRect is { } rest) return rest;
 
             var pos = w._appWindow.Position;
@@ -98,16 +101,12 @@ public sealed partial class ToolSidebarWindow : Window
                 _pool[e] = w;
             }
 
-            
             if (ratioEdge == e && ratio >= 0)
                 w._liveRatio = ratio;
 
             list.Add(w);
         }
 
-        
-        
-        
         if (ratioEdge is null && App.Settings.Current.SidebarPosRatio >= 0)
         {
             foreach (var w in list) w._liveRatio = App.Settings.Current.SidebarPosRatio;
@@ -124,8 +123,7 @@ public sealed partial class ToolSidebarWindow : Window
         {
             "left" => new List<string> { "left" },
             "both" => new List<string> { "left", "right" },
-            
-            
+
             _ => new List<string> { "right" },
         };
     }
@@ -136,8 +134,7 @@ public sealed partial class ToolSidebarWindow : Window
         foreach (var w in SyncInstances(ratioEdge, ratio))
         {
             w.Present();
-            
-            
+
             w.RebuildModules();
         }
     }
@@ -168,10 +165,7 @@ public sealed partial class ToolSidebarWindow : Window
         SetFooterButton(FoldButton, "\uE76C", "收起", flat, out _foldIcon);
         SetFooterButton(PinButton, "\uE718", "常驻", flat, out _pinIcon);
         SetFooterButton(ResetButton, "\uE777", "位置复原", flat, out _);
-        
-        
-        
-        
+
         SetFooterButton(HideButton, "\uE89F", "隐藏", flat, out _);
         SetFooterImageButton(OpenAppButton, "打开应用", flat);
         UpdatePinVisual();
@@ -182,7 +176,6 @@ public sealed partial class ToolSidebarWindow : Window
         StopSlide();
         _visible = false;
 
-        
         VolumeFlyoutGroup.CloseAll();
 
         try { ShowWindow(WindowNative.GetWindowHandle(this), SW_HIDE); } catch { }

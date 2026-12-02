@@ -25,6 +25,8 @@ namespace ClassSoftwareHub.Desktop.Views;
 
 public sealed partial class ToolSidebarWindow : Window
 {
+    private double _liveRatio = -1;
+
     private static double SingleColumnMaxHeightRatio
     {
         get
@@ -32,7 +34,7 @@ public sealed partial class ToolSidebarWindow : Window
             try
             {
                 var v = App.Settings.Current.SidebarHeightRatio;
-                
+
                 if (double.IsNaN(v) || v <= 0) return DefaultHeightRatio;
                 return Math.Clamp(v, MinHeightRatio, MaxHeightRatio);
             }
@@ -66,7 +68,6 @@ public sealed partial class ToolSidebarWindow : Window
                 var inst = AnchorInstance();
                 if (inst is not null) return inst._edge;
 
-                
                 var want = DesiredEdges();
                 return want.Contains("right") ? "right" : want[0];
             }
@@ -137,33 +138,30 @@ public sealed partial class ToolSidebarWindow : Window
             _appWindow.Title = "工具侧边栏";
             _appWindow.Closing += (_, _) => Core.AppLog.Info("exit", $"侧边栏 Closing edge={_edge}");
 
-            _appWindow.IsShownInSwitchers = false;          
+            _appWindow.IsShownInSwitchers = false;
 
             if (_appWindow.Presenter is OverlappedPresenter p)
             {
-                p.SetBorderAndTitleBar(false, false);       
+                p.SetBorderAndTitleBar(false, false);
                 p.IsResizable = false;
                 p.IsMaximizable = false;
                 p.IsMinimizable = false;
-                p.IsAlwaysOnTop = true;                    
+                p.IsAlwaysOnTop = true;
             }
 
             var ex = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
             SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(ex | WsExToolWindow));
 
-            
-            
-            
             SystemBackdrop = new DesktopAcrylicBackdrop();
             ApplyPanelBrush();
-            ThemeHost.Apply(Root, external: true);         
-            BuildToolButtons();                            
+            ThemeHost.Apply(Root, external: true);
+            BuildToolButtons();
             Root.PointerMoved += (_, _) => Touch();
             Root.PointerPressed += (_, _) => Touch();
 
             Activated += (_, args) =>
             {
-                
+
                 if (args.WindowActivationState == WindowActivationState.Deactivated
                     && _expanded && !_pressed && !App.Settings.Current.SidebarPinned && !SuppressAutoCollapse)
                     Collapse();
@@ -171,13 +169,13 @@ public sealed partial class ToolSidebarWindow : Window
             Root.ActualThemeChanged += (_, _) =>
             {
                 ApplyPanelBrush();
-                UpdatePinVisual();                         
-                
+                UpdatePinVisual();
+
                 try
                 {
                     WindowChrome.RemoveBorder(WindowNative.GetWindowHandle(this), rounded: _expanded,
                                               dark: Root.ActualTheme == ElementTheme.Dark);
-                    RefreshWindowShape();                  
+                    RefreshWindowShape();
                 }
                 catch { }
             };
@@ -272,10 +270,6 @@ public sealed partial class ToolSidebarWindow : Window
             var free = Math.Max(0, work.Height - myHeight);
             _liveRatio = free <= 0 ? 0.5 : Math.Clamp((myY - work.Y) / (double)free, 0, 1);
 
-            
-            
-            
-            
             other._liveRatio = _liveRatio;
             other.MoveToEdge(verify: false);
         }
@@ -338,16 +332,12 @@ public sealed partial class ToolSidebarWindow : Window
             var edge = Edge;
             var flat = edge is "top" or "bottom";
 
-            
-            
-            
             GripStack.Orientation = flat ? Orientation.Horizontal : Orientation.Vertical;
             var gripLong = CompactCollapsed ? 34 : 48;
             var gripStub = CompactCollapsed ? 4 : 5;
             Grip.Width = flat ? gripLong : gripStub;
             Grip.Height = flat ? gripStub : gripLong;
 
-            
             TitleRow.Visibility = flat || CompactBody ? Visibility.Collapsed : Visibility.Visible;
 
             // 横条时整条高度是固定的，让内容自然排开；竖排时留出可滚动的剩余空间。
@@ -355,25 +345,17 @@ public sealed partial class ToolSidebarWindow : Window
 
             ApplyBodyLayout();
 
-            
             ToolStack.ColumnSpacing = flat ? 8 : ToolGap;
             ToolStack.RowSpacing = flat ? 8 : ToolGap;
             ToolStack.HorizontalAlignment = flat ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
 
             Sep.Margin = flat ? new Thickness(10, 4, 10, 4) : new Thickness(2, 3, 2, 3);
 
-            
-            
             var footerGap = flat ? FooterFlatSpacingDip : 2;
             FooterStack.ColumnSpacing = footerGap;
             FooterStack.RowSpacing = footerGap;
             FooterStack.HorizontalAlignment = flat ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
 
-            
-            
-            
-            
-            
             var hiddenFooter = App.Settings.Current.SidebarFooterHidden ?? Array.Empty<string>();
             foreach (var (key, btn) in FooterItems())
                 btn.Visibility = hiddenFooter.Contains(key) ? Visibility.Collapsed : Visibility.Visible;
@@ -382,10 +364,8 @@ public sealed partial class ToolSidebarWindow : Window
             FooterStack.Visibility = footerCount > 0 ? Visibility.Visible : Visibility.Collapsed;
             Sep.Visibility = footerCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            
             LayFooter(flat);
 
-            
             foreach (var b in _toolButtons)
             {
                 b.MinWidth = flat ? (CompactBody ? 56 : 64) : 0;
@@ -397,7 +377,7 @@ public sealed partial class ToolSidebarWindow : Window
             foreach (var (_, b) in FooterItems())
             {
                 b.MinWidth = flat ? (CompactBody ? 88 : FooterFlatButtonWidthDip) : 0;
-                
+
                 b.MinHeight = flat ? (CompactBody ? 28 : 32) : FooterButtonH;
                 b.Padding = flat ? new Thickness(6, 2, 6, 2) : new Thickness(8, 4, 8, 4);
                 b.HorizontalContentAlignment = flat ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
@@ -405,7 +385,6 @@ public sealed partial class ToolSidebarWindow : Window
 
             ApplyFooterContent(flat);
 
-            
             ToolsScroll.VerticalScrollMode = flat ? ScrollMode.Disabled : ScrollMode.Auto;
             ToolsScroll.VerticalScrollBarVisibility = flat ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             ToolsScroll.HorizontalScrollMode = flat ? ScrollMode.Auto : ScrollMode.Disabled;
@@ -413,14 +392,14 @@ public sealed partial class ToolSidebarWindow : Window
             ApplyScrollLimit();
             if (_foldIcon is not null)
             {
-                
+
                 var dir = edge;
                 _foldIcon.Glyph = dir switch
                 {
-                    "left" => "\uE76C",      
-                    "top" => "\uE70D",       
-                    "bottom" => "\uE70E",    
-                    _ => "\uE76B",           
+                    "left" => "\uE76C",
+                    "top" => "\uE70D",
+                    "bottom" => "\uE70E",
+                    _ => "\uE76B",
                 };
             }
         }
@@ -440,14 +419,13 @@ public sealed partial class ToolSidebarWindow : Window
         var n = visible.Length;
         if (n == 0) return;
 
-        
         var cols = flat ? n : Math.Max(1, Math.Min(Columns, n));
         var rows = (int)Math.Ceiling(n / (double)cols);
 
         for (var c = 0; c < cols; c++)
             FooterStack.ColumnDefinitions.Add(new ColumnDefinition
             {
-                
+
                 Width = flat ? GridLength.Auto : new GridLength(1, GridUnitType.Star),
             });
         for (var r = 0; r < rows; r++)
@@ -456,7 +434,7 @@ public sealed partial class ToolSidebarWindow : Window
         var i = 0;
         foreach (var (_, btn) in FooterItems())
         {
-            if (btn.Visibility != Visibility.Visible) continue;      
+            if (btn.Visibility != Visibility.Visible) continue;
             Grid.SetRow(btn, i / cols);
             Grid.SetColumn(btn, i % cols);
             FooterStack.Children.Add(btn);
@@ -553,9 +531,7 @@ public sealed partial class ToolSidebarWindow : Window
 
         if (IsFlat)
         {
-            
-            
-            
+
             var count = Math.Max(1, _toolButtons.Count);
             var cell = CompactBody ? 56 : 64;
             var toolsRow = count * cell + (count - 1) * 8 + FlatRowPadDip;
@@ -569,7 +545,7 @@ public sealed partial class ToolSidebarWindow : Window
         }
         else
         {
-            
+
             var cols = Columns;
             dipW = (cols > 1 ? cols * CellWidth + (cols - 1) * ToolGap + 12 : BarWidth) + SoftwareBarWidth;
             dipH = ExpandedHeight(dipW, lim.H);
@@ -621,7 +597,7 @@ public sealed partial class ToolSidebarWindow : Window
             ApplyScrollLimit();
             var size = PlannedSize();
             _appWindow.Resize(size);
-            ApplyRoundRegion(size);                        
+            ApplyRoundRegion(size);
         }
         catch (Exception ex)
         {
@@ -639,16 +615,15 @@ public sealed partial class ToolSidebarWindow : Window
 
             if (Core.SystemInfo.IsWin11 && !collapsed)
             {
-                
+
                 Core.WindowChrome.ClearRoundRegion(hwnd);
                 Core.WindowChrome.SetRounded(hwnd, rounded: true);
                 return;
             }
 
-            
             if (Core.SystemInfo.IsWin11) Core.WindowChrome.SetRounded(hwnd, rounded: false);
 
-            var radius = (int)Math.Round(8 * Scale());     
+            var radius = (int)Math.Round(8 * Scale());
             Core.WindowChrome.SetRoundRegion(hwnd, size.Width, size.Height, radius);
         }
         catch (Exception ex)
@@ -668,14 +643,8 @@ public sealed partial class ToolSidebarWindow : Window
         var myLen = flat ? width : height;
         var free = Math.Max(0, alongLen - myLen);
 
-        
-        
-        
         var offset = _liveRatio < 0 ? free / 2.0 : Math.Clamp(_liveRatio * free, 0, free);
 
-        
-        
-        
         var gap = _expanded ? 0 : (int)Math.Round(CollapsedGapDip * Scale());
 
         return edge switch
@@ -705,7 +674,7 @@ public sealed partial class ToolSidebarWindow : Window
         if (_appWindow is null) return;
         try
         {
-            
+
             var size = PlannedSize();
             var pos = EdgePosition(size.Width, size.Height);
             var x = pos.X;
@@ -717,7 +686,6 @@ public sealed partial class ToolSidebarWindow : Window
                 return;
             }
 
-            
             var target = new PointInt32(x, y);
             for (var i = 0; i < 4; i++)
             {
@@ -746,16 +714,15 @@ public sealed partial class ToolSidebarWindow : Window
 
             if (IsFlat)
             {
-                var chrome = 12 + 24;                                    
+                var chrome = 12 + 24;
                 ToolsScroll.MaxWidth = Math.Max(120, work.Width / scale - 32 - chrome);
                 ToolsScroll.MaxHeight = double.PositiveInfinity;
-                ToolsScroll.MinHeight = 0;                               
+                ToolsScroll.MinHeight = 0;
             }
             else
             {
                 var title = TitleRow.Visibility == Visibility.Visible ? 26 : 0;
-                
-                
+
                 var fn = VisibleFooterCount();
                 var fcols = Math.Max(1, Math.Min(Columns, fn));
                 var frows = fn > 0 ? (int)Math.Ceiling(fn / (double)fcols) : 0;
@@ -767,9 +734,7 @@ public sealed partial class ToolSidebarWindow : Window
                 var chrome = title + 7 + footer + 17 + 9 + above;
                 var max = Math.Max(120, ExpandedLimits().H - chrome);
                 ToolsScroll.MaxHeight = max;
-                
-                
-                
+
                 ToolsScroll.MinHeight = !HeightAuto && Columns <= 1 ? max : 0;
                 ToolsScroll.MaxWidth = double.PositiveInfinity;
             }
