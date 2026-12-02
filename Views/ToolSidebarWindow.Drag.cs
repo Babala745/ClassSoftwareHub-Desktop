@@ -148,9 +148,10 @@ public sealed partial class ToolSidebarWindow : Window
 
             // ⚠️ 用 Debug 而不是 Info：拖动时指针事件 60~120Hz，
             //    每帧一条 Info 会每秒往磁盘写几十次（同步 IO，UI 直接卡住）。
-            Core.AppLog.Trace("sidebar",
-                $"拖动 edge={_edge} flat={flatEdge} along={alongPos} span={span} ratio={_liveRatio:F3} " +
-                $"target=({targetX},{targetY})");
+            if (Core.AppLog.TraceEnabled)
+                Core.AppLog.Trace("sidebar",
+                    $"拖动 edge={_edge} flat={flatEdge} along={alongPos} span={span} ratio={_liveRatio:F3} " +
+                    $"target=({targetX},{targetY})");
         }
 
         if (IsDual) FollowPartner(targetY, _appWindow.Size.Height);
@@ -202,7 +203,7 @@ public sealed partial class ToolSidebarWindow : Window
     private void LogDrag(double curDipX, double curDipY, double dxF, double dyF, int tx, int ty)
     {
         _dragSamples++;
-        if (_dragSamples > 40) return;
+        if (_dragSamples > 40 || !Core.AppLog.TraceEnabled) return;
         Core.AppLog.Trace("sidebar",
             $"样本{_dragSamples}: 读数=({curDipX:0.0},{curDipY:0.0}) 手偏=({dxF:0.0},{dyF:0.0}) 目标=({tx},{ty})");
     }

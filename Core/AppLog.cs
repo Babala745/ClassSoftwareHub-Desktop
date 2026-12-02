@@ -59,14 +59,25 @@ public static class AppLog
     public static void Debug(string module, string message) => Write(module, LogLevel.Debug, message);
 
     /// <summary>
+    /// 追踪级日志开关（性能优化，2026-11-30）。默认关闭。
+    /// <para>拖动侧边栏这类每帧 60~120Hz 的路径不关它，等于每秒上百次
+    /// <c>DateTime.Now.ToString</c> + 字符串拼接 + 加锁；关掉后 <see cref="Trace"/>
+    /// 直接 O(1) 返回，调用点还应配合 <c>if (AppLog.TraceEnabled)</c> 守卫连拼接都省掉。
+    /// 排障时置 true 即可恢复 <see cref="RecentTraces"/> 采集。</para>
+    /// </summary>
+    public static bool TraceEnabled { get; set; }
+
+    /// <summary>
     /// 追踪级日志：**只进内存环形缓冲，永远不落盘**。
     ///
     /// <para>用途：拖动侧边栏、指针移动这类**每帧都会触发**的路径。
     /// 它们的信息只在问题正在发生时有用（用户正拖着呢），不值得为此每秒写几十次磁盘。
     /// 需要看的时候走 <see cref="RecentTraces"/>（例如把它塞进「导出诊断信息」）。</para>
+    /// <para>⚠️ 受 <see cref="TraceEnabled"/> 控制，关闭时直接返回（性能优先）。</para>
     /// </summary>
     public static void Trace(string module, string message)
     {
+        if (!TraceEnabled) return;
         try
         {
             var stamp = DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
