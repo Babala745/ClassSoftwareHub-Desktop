@@ -64,6 +64,7 @@ public sealed partial class ToolSidebarWindow : Window
     {
         try
         {
+            _cachedPlannedSize = null;   // 内容重建，尺寸缓存作废
             BuildToolButtons();
             ApplyEdgeLayout();
             ApplySize();

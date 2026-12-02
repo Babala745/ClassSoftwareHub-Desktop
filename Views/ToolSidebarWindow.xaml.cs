@@ -67,6 +67,12 @@ public sealed partial class ToolSidebarWindow : Window
     private IntPtr _hwnd;
     private double _cachedScale;
 
+    // 展开尺寸缓存（性能优化 2026-11-30）：一次展开里 PlannedSize 会被调 3~5 遍，
+    // 每遍都对整棵面板 UI 树做同步 Measure（几十个按钮），这是"点开卡一下"的直接原因。
+    // 记下决定布局的输入指纹，输入没变就直接返回上次结果，一次展开只量 1 遍。
+    private Windows.Graphics.SizeInt32? _cachedPlannedSize;
+    private long _cachedPlannedKey;
+
     public static Windows.Graphics.RectInt32? CurrentRect => RectOfInstance(AnchorInstance());
 
     private ToolSidebarWindow(string edge)

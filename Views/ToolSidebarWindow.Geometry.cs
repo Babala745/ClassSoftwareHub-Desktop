@@ -517,6 +517,19 @@ public sealed partial class ToolSidebarWindow : Window
 
         var footerCount = VisibleFooterCount();
         var lim = ExpandedLimits();
+
+        // 性能优化（2026-11-30）：决定布局的输入拼成指纹，没变就直接返回上次结果，
+        // 避免一次展开里对整棵面板重复 Measure 3~5 遍。
+        var key = ((long)_toolButtons.Count << 40)
+                ^ ((long)footerCount << 32)
+                ^ ((long)(HasPinnedApps ? 1 : 0) << 28)
+                ^ ((long)(IsFlat ? 1 : 0) << 27)
+                ^ ((long)(CompactBody ? 1 : 0) << 26)
+                ^ ((long)(int)lim.H << 8)
+                ^ (long)(int)lim.W;
+        if (_cachedPlannedSize is { } cached && key == _cachedPlannedKey)
+            return cached;
+
         int dipW, dipH;
 
         if (IsFlat)
@@ -541,7 +554,10 @@ public sealed partial class ToolSidebarWindow : Window
             dipH = ExpandedHeight(dipW, lim.H);
         }
 
-        return new SizeInt32((int)Math.Round(dipW * scale), (int)Math.Round(dipH * scale));
+        var result = new SizeInt32((int)Math.Round(dipW * scale), (int)Math.Round(dipH * scale));
+        _cachedPlannedSize = result;
+        _cachedPlannedKey = key;
+        return result;
     }
 
     private double FlatPlannedHeight(int dipW, double limitH)
