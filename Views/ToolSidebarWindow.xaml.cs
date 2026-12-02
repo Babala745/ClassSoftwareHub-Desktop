@@ -248,40 +248,8 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
-    public static Windows.Graphics.RectInt32? RectOf(string edge)
-    {
-        if (_pool.TryGetValue(edge, out var w) && w._visible) return RectOfInstance(w);
-        return CurrentRect;
-    }
-
     
-    private static Windows.Graphics.RectInt32? RectOfInstance(ToolSidebarWindow? w)
-    {
-        if (w?._appWindow is null) return null;
-        try
-        {
-            
-            
-            if (w._slideFrame is not null && w._restRect is { } rest) return rest;
-
-            var pos = w._appWindow.Position;
-            var size = w._appWindow.Size;
-            return new Windows.Graphics.RectInt32(pos.X, pos.Y, size.Width, size.Height);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
     
-    private static ToolSidebarWindow? AnchorInstance()
-    {
-        if (_pool.TryGetValue("right", out var r) && r._visible) return r;
-        foreach (var w in _pool.Values) if (w._visible) return w;
-        return null;
-    }
-
     
     
     
@@ -329,36 +297,6 @@ public sealed partial class ToolSidebarWindow : Window
     
 
     
-    public static void ShowSidebar()
-    {
-        if (!App.Settings.Current.SidebarEnabled)
-        {
-            App.Settings.Current.SidebarEnabled = true;
-            App.Settings.Save();
-        }
-        foreach (var w in SyncInstances()) w.Present();
-    }
-
-    public static void HideSidebar()
-    {
-        foreach (var w in _pool.Values) w.HideSelf();
-    }
-
-    
-    
-    
-    
-    
-    public static void CloseForExit()
-    {
-        foreach (var w in _pool.Values.ToList())
-        {
-            try { w.Close(); } catch { }
-        }
-        _pool.Clear();
-        Core.AppLog.Info("exit", "侧边栏实例已请求 Close");
-    }
-
     
     
     
@@ -369,60 +307,17 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
-    private static List<ToolSidebarWindow> SyncInstances(string? ratioEdge = null, double ratio = -1)
-    {
-        var want = DesiredEdges();
-
-        foreach (var kv in _pool)
-            if (!want.Contains(kv.Key)) kv.Value.HideSelf();
-
-        var list = new List<ToolSidebarWindow>();
-        foreach (var e in want)
-        {
-            if (!_pool.TryGetValue(e, out var w))
-            {
-                w = new ToolSidebarWindow(e);
-                _pool[e] = w;
-            }
-
-            
-            if (ratioEdge == e && ratio >= 0)
-                w._liveRatio = ratio;
-
-            list.Add(w);
-        }
-
-        
-        
-        
-        if (ratioEdge is null && App.Settings.Current.SidebarPosRatio >= 0)
-        {
-            foreach (var w in list) w._liveRatio = App.Settings.Current.SidebarPosRatio;
-        }
-
-        return list;
-    }
-
     
     
     
     
     
     
-    private static List<string> DesiredEdges()
-    {
-        if (IsFreeMode) return new List<string> { FreeEdgeSetting };
-
-        return App.Settings.Current.SidebarEdge switch
-        {
-            "left" => new List<string> { "left" },
-            "both" => new List<string> { "left", "right" },
-            
-            
-            _ => new List<string> { "right" },
-        };
-    }
-
+    
+    
+    
+    
+    
     
     
     
@@ -455,18 +350,6 @@ public sealed partial class ToolSidebarWindow : Window
     }
 
     
-    public static void ApplySetting(string? ratioEdge = null, double ratio = -1)
-    {
-        if (!App.Settings.Current.SidebarEnabled) { HideSidebar(); return; }
-        foreach (var w in SyncInstances(ratioEdge, ratio))
-        {
-            w.Present();
-            
-            
-            w.RebuildModules();
-        }
-    }
-
     
     
     
@@ -481,19 +364,6 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
-    public static void ApplyHeightRatio()
-    {
-        foreach (var w in _pool.Values)
-        {
-            try
-            {
-                if (!w._expanded) continue;
-                w.SnapToSetting();
-            }
-            catch { }
-        }
-    }
-
     private void SnapToSetting()
     {
         ApplyEdgeLayout();
@@ -702,19 +572,11 @@ public sealed partial class ToolSidebarWindow : Window
     }
 
     
-    public static void ApplyModules()
-    {
-        if (!App.Settings.Current.SidebarEnabled) return;
-        foreach (var w in _pool.Values) w.RebuildModules();
-    }
-
     
     
     
     
     
-    public static void ApplyFooterSetting() => ApplyModules();
-
     
     
     
@@ -904,20 +766,6 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
-    private void ApplyFooterContent(bool flat)
-    {
-        SetFooterButton(FoldButton, "\uE76C", "收起", flat, out _foldIcon);
-        SetFooterButton(PinButton, "\uE718", "常驻", flat, out _pinIcon);
-        SetFooterButton(ResetButton, "\uE777", "位置复原", flat, out _);
-        
-        
-        
-        
-        SetFooterButton(HideButton, "\uE89F", "隐藏", flat, out _);
-        SetFooterImageButton(OpenAppButton, "打开应用", flat);
-        UpdatePinVisual();
-    }
-
     
     
     
